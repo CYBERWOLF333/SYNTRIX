@@ -289,7 +289,7 @@ mod tests {
         assert!(matches!(s.check(ip("10.0.0.1"), &[]), Err(ScopeViolation::Excluded(_))));
         assert!(matches!(s.check(ip("10.0.1.5"), &[]), Err(ScopeViolation::NotAuthorized(_))));
         assert!(matches!(s.check(ip("172.16.0.9"), &["web.lab.internal".into()]), Ok(Authorization::ByHostname(_))));
-        assert!(matches!(s.check(ip("172.16.0.9"), &["lab.internal".into()]), Err(_)), "wildcard must not match apex");
+        assert!(s.check(ip("172.16.0.9"), &["lab.internal".into()]).is_err(), "wildcard must not match apex");
         assert!(matches!(s.check(ip("10.0.0.7"), &["secret.lab.internal".into()]), Err(ScopeViolation::Excluded(_))));
         assert!(s.check(ip("172.16.0.10"), &["DB.corp.".into()]).is_ok());
     }
