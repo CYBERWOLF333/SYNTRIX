@@ -10,6 +10,7 @@ use crate::model::{
     ScanReport, Transport,
 };
 use crate::net::targets::Target;
+use crate::progress::Monitor;
 use crate::scan::{ResultSink, ScanEngine};
 use chrono::Utc;
 use indicatif::{ProgressBar, ProgressDrawTarget, ProgressStyle};
@@ -36,6 +37,15 @@ pub struct ScanOptions {
 }
 
 pub async fn run_scan(ctx: &Context, opts: ScanOptions, cancel: CancellationToken) -> ScanReport {
+    run_observed(ctx, opts, cancel, None).await
+}
+
+pub(crate) async fn run_observed(
+    ctx: &Context,
+    opts: ScanOptions,
+    cancel: CancellationToken,
+    monitor: Option<Arc<Monitor>>,
+) -> ScanReport {
     let started = Instant::now();
     let mut report = ScanReport::new(
         ctx.command_line.clone(),
@@ -75,6 +85,9 @@ pub async fn run_scan(ctx: &Context, opts: ScanOptions, cancel: CancellationToke
 
     // ---- 1. Host discovery -------------------------------------------------
     let scan_ips: Vec<IpAddr> = if opts.discovery {
+        if let Some(m) = &monitor {
+            m.phase("Host discovery", 0);
+        }
         let spinner = spinner(
             opts.quiet,
             &format!("discovering {} host(s)", all_ips.len()),
@@ -103,6 +116,9 @@ pub async fn run_scan(ctx: &Context, opts: ScanOptions, cancel: CancellationToke
                     eprintln!("  up    {}", h.ip);
                 }
             }
+        }
+        if let Some(m) = &monitor {
+            m.discovered(up.len(), &up);
         }
         let skipped = all_ips.len() - up.len();
         if skipped > 0 && (!opts.tcp_ports.is_empty() || !opts.udp_ports.is_empty()) {
@@ -141,9 +157,16 @@ pub async fn run_scan(ctx: &Context, opts: ScanOptions, cancel: CancellationToke
         ));
     } else {
         let total = (scan_ips.len() * opts.tcp_ports.len()) as u64;
+        if let Some(m) = &monitor {
+            m.phase("TCP scan", total);
+        }
         let pb = progress_bar(total, opts.quiet, "tcp");
         let results = engine
-            .tcp_scan(&scan_ips, &opts.tcp_ports, live_sink(&pb, "tcp"))
+            .tcp_scan(
+                &scan_ips,
+                &opts.tcp_ports,
+                live_sink(&pb, "tcp", monitor.clone()),
+            )
             .await;
         pb.finish_and_clear();
         let n = results.len();
@@ -181,12 +204,15 @@ pub async fn run_scan(ctx: &Context, opts: ScanOptions, cancel: CancellationToke
         ));
     } else {
         let total = (scan_ips.len() * opts.udp_ports.len()) as u64;
+        if let Some(m) = &monitor {
+            m.phase("UDP scan", total);
+        }
         let pb = progress_bar(total, opts.quiet, "udp");
         let results = engine
             .udp_scan_with_detection(
                 &scan_ips,
                 &opts.udp_ports,
-                live_sink(&pb, "udp"),
+                live_sink(&pb, "udp", monitor.clone()),
                 opts.fingerprint.as_ref(),
             )
             .await;
@@ -203,6 +229,9 @@ pub async fn run_scan(ctx: &Context, opts: ScanOptions, cancel: CancellationToke
 
     // ---- 4. Service fingerprinting ------------------------------------------
     if let Some(options) = &opts.fingerprint {
+        if let Some(m) = &monitor {
+            m.phase("Service fingerprinting", 0);
+        }
         let pb = spinner(opts.quiet, "identifying services on open ports");
         let tcp = fingerprint::tcp_services(&engine, &ctx.scope, &mut hosts, options).await;
         pb.finish_and_clear();
@@ -259,6 +288,9 @@ pub async fn run_scan(ctx: &Context, opts: ScanOptions, cancel: CancellationToke
 
     // ---- 6. Reverse DNS ------------------------------------------------------
     if opts.reverse_dns && !cancel.is_cancelled() {
+        if let Some(m) = &monitor {
+            m.phase("Reverse DNS", 0);
+        }
         let lookup: Vec<IpAddr> = hosts
             .values()
             .filter(|h| h.status != HostStatus::NoResponse)
@@ -306,9 +338,12 @@ pub async fn run_scan(ctx: &Context, opts: ScanOptions, cancel: CancellationToke
     report
 }
 
-fn live_sink(pb: &ProgressBar, proto: &'static str) -> ResultSink {
+fn live_sink(pb: &ProgressBar, proto: &'static str, monitor: Option<Arc<Monitor>>) -> ResultSink {
     let pb = pb.clone();
     Arc::new(move |ip: IpAddr, r: &PortResult| {
+        if let Some(m) = &monitor {
+            m.probe(ip, r);
+        }
         pb.inc(1);
         if r.state == PortState::Open {
             pb.println(format!("  open  {ip}:{}/{proto}", r.port));

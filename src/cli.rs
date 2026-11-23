@@ -67,6 +67,12 @@ pub enum Command {
     Risk(RiskArgs),
     /// Run a read-only Linux posture audit on this machine only.
     Audit(LocalAuditArgs),
+    /// Inventory protocol metadata from a saved scan; no new probes.
+    Enumerate(EnumerateArgs),
+    /// Export a saved scan and optional supplemental assessment documents.
+    Report(ReportArgs),
+    /// Browse saved evidence and scan history in an interactive terminal.
+    Dashboard(DashboardArgs),
     /// Manage and validate the engagement scope.
     #[command(subcommand)]
     Scope(ScopeCommand),
@@ -130,6 +136,10 @@ pub struct ScanArgs {
     #[arg(long)]
     pub show_closed: bool,
 
+    /// Show live host and port progress in an interactive terminal.
+    #[arg(long,conflicts_with_all=["quiet","json"])]
+    pub dashboard: bool,
+
     #[command(flatten)]
     pub common: CommonRunArgs,
 }
@@ -192,6 +202,72 @@ pub struct AssessArgs {
     /// Write JSON findings to a new file instead of stdout.
     #[arg(short, long, value_name = "FINDINGS.json")]
     pub output: Option<PathBuf>,
+}
+
+#[derive(Debug, Args)]
+pub struct EnumerateArgs {
+    /// Saved scan JSON with recorded service fingerprints.
+    pub scan: PathBuf,
+    /// Create a new JSON file instead of printing to stdout.
+    #[arg(short, long)]
+    pub output: Option<PathBuf>,
+}
+
+#[derive(Debug, Args)]
+pub struct BundleArgs {
+    /// Saved SYNTRIX scan JSON.
+    pub scan: PathBuf,
+    /// Supply a saved inventory from `enumerate` (otherwise derived offline).
+    #[arg(long)]
+    pub inventory: Option<PathBuf>,
+    /// Attach JSON findings from `assess`.
+    #[arg(long)]
+    pub findings: Option<PathBuf>,
+    /// Attach JSON priorities from `risk`.
+    #[arg(long)]
+    pub risk: Option<PathBuf>,
+    /// Optional separate local posture audit JSON.
+    #[arg(long)]
+    pub local_audit: Option<PathBuf>,
+}
+
+impl BundleArgs {
+    pub(crate) fn inputs(&self) -> impl Iterator<Item = &std::path::Path> {
+        std::iter::once(self.scan.as_path()).chain(
+            [
+                self.inventory.as_deref(),
+                self.findings.as_deref(),
+                self.risk.as_deref(),
+                self.local_audit.as_deref(),
+            ]
+            .into_iter()
+            .flatten(),
+        )
+    }
+}
+
+#[derive(Debug, Args)]
+pub struct ReportArgs {
+    #[command(flatten)]
+    pub bundle: BundleArgs,
+    /// Export format.
+    #[arg(long, value_enum, default_value = "html")]
+    pub format: crate::report::bundle::Format,
+    /// Create a new file instead of printing to stdout.
+    #[arg(short, long)]
+    pub output: Option<PathBuf>,
+}
+
+#[derive(Debug, Args)]
+pub struct DashboardArgs {
+    #[command(flatten)]
+    pub bundle: BundleArgs,
+    /// Inspect saved scans from this directory in the History panel.
+    #[arg(long)]
+    pub history_dir: Option<PathBuf>,
+    /// Enable the e key to create a new HTML report here.
+    #[arg(long, value_name = "NEW.html")]
+    pub export: Option<PathBuf>,
 }
 
 #[derive(Debug, Clone, Copy, ValueEnum)]

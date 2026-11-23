@@ -1,5 +1,6 @@
 //! Reporting engine. Output format is selected by file extension.
 
+pub mod bundle;
 pub mod markdown;
 pub mod terminal;
 

@@ -58,6 +58,34 @@ pub async fn run(cli: Cli) -> Result<ExitCode> {
         audit.event("invocation", json!({"mode":"intelligence"}));
         return intel::run(&path, args.command, &audit).await;
     }
+    if let Command::Enumerate(args) = &cli.command {
+        let audit = offline_log(&audit_path, [args.scan.as_path()], "enumerate-saved")?;
+        let inventory = crate::enumerate::collect(&assess::read_scan_report(&args.scan)?)?;
+        document::output_json(args.output.as_deref(), &inventory)?;
+        audit.event(
+            "enumerate_finish",
+            json!({"report_id":inventory.scan_id,"entries":inventory.entries.len()}),
+        );
+        return Ok(ExitCode::SUCCESS);
+    }
+    if let Command::Report(args) = &cli.command {
+        let audit = offline_log(&audit_path, args.bundle.inputs(), "report")?;
+        let data = report::bundle::load(&args.bundle)?;
+        document::output(args.output.as_deref(), |out| {
+            report::bundle::write(out, &data, args.format)
+        })?;
+        audit.event(
+            "report_finish",
+            json!({"report_id":data.scan_id,"rows":data.rows.len()}),
+        );
+        return Ok(ExitCode::SUCCESS);
+    }
+    if let Command::Dashboard(args) = &cli.command {
+        let _audit = offline_log(&audit_path, args.bundle.inputs(), "dashboard-saved")?;
+        let data = report::bundle::load(&args.bundle)?;
+        crate::dashboard::browse(args, &data)?;
+        return Ok(ExitCode::SUCCESS);
+    }
     if let Command::Audit(args) = &cli.command {
         let Some(path) = cli.scope.as_deref() else {
             bail!("local audit requires an explicit --scope file");
@@ -125,7 +153,13 @@ pub async fn run(cli: Cli) -> Result<ExitCode> {
         Command::Scope(ScopeCommand::Check(args)) => scope_check(&ctx, &args).await,
         Command::Scan(args) => scan(&ctx, args).await,
         Command::Discover(args) => discover(&ctx, args).await,
-        Command::Assess(_) | Command::Intel(_) | Command::Risk(_) | Command::Audit(_) => {
+        Command::Assess(_)
+        | Command::Intel(_)
+        | Command::Risk(_)
+        | Command::Audit(_)
+        | Command::Enumerate(_)
+        | Command::Report(_)
+        | Command::Dashboard(_) => {
             unreachable!("handled before scan scope loading")
         }
     }
@@ -257,9 +291,9 @@ async fn scan(ctx: &Context, args: ScanArgs) -> Result<ExitCode> {
         discovery: !args.skip_discovery,
         reverse_dns: !args.common.no_dns,
         show_closed: args.show_closed,
-        quiet: args.common.quiet,
+        quiet: args.common.quiet || args.dashboard,
     };
-    execute(ctx, opts, &args.common).await
+    execute(ctx, opts, &args.common, args.dashboard).await
 }
 
 async fn discover(ctx: &Context, args: DiscoverArgs) -> Result<ExitCode> {
@@ -300,7 +334,7 @@ async fn discover(ctx: &Context, args: DiscoverArgs) -> Result<ExitCode> {
         show_closed: false,
         quiet: args.common.quiet,
     };
-    execute(ctx, opts, &args.common).await
+    execute(ctx, opts, &args.common, false).await
 }
 
 fn require_targets(ctx: &Context, targets: &[Target], rejected: usize) -> Result<()> {
@@ -323,10 +357,15 @@ fn rejected_note(rejected: usize) -> String {
 }
 
 /// Run the pipeline with Ctrl-C handling, then emit reports.
-async fn execute(ctx: &Context, opts: ScanOptions, common: &CommonRunArgs) -> Result<ExitCode> {
+async fn execute(
+    ctx: &Context,
+    opts: ScanOptions,
+    common: &CommonRunArgs,
+    dashboard: bool,
+) -> Result<ExitCode> {
     let cancel = CancellationToken::new();
     let c2 = cancel.clone();
-    let quiet = common.quiet;
+    let quiet = common.quiet || dashboard;
     let signal_task = tokio::spawn(async move {
         if tokio::signal::ctrl_c().await.is_ok() {
             if !quiet {
@@ -337,8 +376,15 @@ async fn execute(ctx: &Context, opts: ScanOptions, common: &CommonRunArgs) -> Re
             c2.cancel();
         }
     });
-    let rep = run_scan(ctx, opts, cancel).await;
+    let result = if dashboard {
+        let monitor = std::sync::Arc::new(crate::progress::Monitor::new());
+        let job = crate::pipeline::run_observed(ctx, opts, cancel.clone(), Some(monitor.clone()));
+        crate::dashboard::live(job, &monitor, &cancel).await
+    } else {
+        Ok(run_scan(ctx, opts, cancel).await)
+    };
     signal_task.abort();
+    let rep = result?;
 
     report::write_outputs(&rep, &common.outputs)?;
     if common.json {
