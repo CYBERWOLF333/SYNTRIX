@@ -17,10 +17,23 @@ pub enum Source {
     Cve,
     Github,
     Osv,
+    Ubuntu,
 }
 
 impl Source {
-    pub const ALL: [Self; 5] = [Self::Nvd, Self::Kev, Self::Github, Self::Cve, Self::Osv];
+    pub const ALL: [Self; 6] = [
+        Self::Nvd,
+        Self::Kev,
+        Self::Github,
+        Self::Cve,
+        Self::Osv,
+        Self::Ubuntu,
+    ];
+
+    pub(super) fn record_url(self, id: &str) -> String {
+        let suffix = if self == Self::Ubuntu { ".json" } else { "" };
+        format!("{}{id}{suffix}", self.endpoint())
+    }
 
     pub fn as_str(self) -> &'static str {
         match self {
@@ -29,6 +42,7 @@ impl Source {
             Self::Cve => "cve",
             Self::Github => "github",
             Self::Osv => "osv",
+            Self::Ubuntu => "ubuntu",
         }
     }
 
@@ -41,6 +55,7 @@ impl Source {
             Self::Cve => "https://cveawg.mitre.org/api/cve/",
             Self::Github => "https://api.github.com/advisories",
             Self::Osv => "https://api.osv.dev/v1/vulns/",
+            Self::Ubuntu => "https://ubuntu.com/security/cves/",
         }
     }
 
@@ -51,6 +66,7 @@ impl Source {
             Self::Cve => format!("https://www.cve.org/CVERecord?id={id}"),
             Self::Github => format!("https://github.com/advisories/{id}"),
             Self::Osv => format!("https://osv.dev/vulnerability/{id}"),
+            Self::Ubuntu => format!("https://ubuntu.com/security/{id}"),
         }
     }
 }
@@ -111,7 +127,10 @@ impl Record {
     pub(super) fn validate(&mut self, source: Source) -> Result<()> {
         ensure!(self.source == source, "record source mismatch");
         ensure!(valid_id(&self.id), "invalid advisory identifier");
-        if matches!(source, Source::Nvd | Source::Cve | Source::Kev) {
+        if matches!(
+            source,
+            Source::Nvd | Source::Cve | Source::Kev | Source::Ubuntu
+        ) {
             ensure!(
                 normalize_cve(&self.id).as_deref() == Some(self.id.as_str()),
                 "expected a canonical CVE identifier"

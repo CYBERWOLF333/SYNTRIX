@@ -5,3 +5,4 @@ pub(super) mod github;
 pub(super) mod kev;
 pub(super) mod nvd;
 pub(super) mod osv;
+pub(super) mod ubuntu;

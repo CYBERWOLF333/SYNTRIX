@@ -1,6 +1,6 @@
 //! State machines for explicit source refreshes. Readers never invoke this module.
 
-use super::adapters::{cve, github, kev, nvd, osv};
+use super::adapters::{cve, github, kev, nvd, osv, ubuntu};
 use super::http::{Fetch, Response, official_url};
 use super::model::{Record, Source, normalize_cve, valid_id};
 use super::store::{RequestCache, Store};
@@ -126,7 +126,7 @@ pub(super) async fn refresh(
         let ok = match source {
             Source::Nvd | Source::Github => run.paged(state.checkpoint).await,
             Source::Kev => run.kev().await,
-            Source::Cve | Source::Osv => run.by_id().await,
+            Source::Cve | Source::Osv | Source::Ubuntu => run.by_id().await,
         };
         match ok {
             Ok(()) if run.progress.outcome == Outcome::Updated => {
@@ -229,10 +229,7 @@ impl<T: Fetch> Run<'_, T> {
             }
             self.progress.outcome = Outcome::Updated;
             let reply = self
-                .get(
-                    &Url::parse(&format!("{}{id}", source.endpoint()))?,
-                    cache.as_ref(),
-                )
+                .get(&Url::parse(&source.record_url(&id))?, cache.as_ref())
                 .await?;
             let updated = reply.cache(
                 self.now,
@@ -252,6 +249,7 @@ impl<T: Fetch> Run<'_, T> {
                     let record = match source {
                         Source::Cve => cve::parse(&reply.body, &id),
                         Source::Osv => osv::parse(&reply.body, &id),
+                        Source::Ubuntu => ubuntu::parse(&reply.body, &id),
                         _ => bail!("unsupported record API"),
                     }
                     .map_err(|_| anyhow!("malformed upstream advisory record"))?;

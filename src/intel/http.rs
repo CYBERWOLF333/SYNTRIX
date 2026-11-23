@@ -300,7 +300,14 @@ pub(super) fn official_url(source: Source, url: &Url) -> bool {
         && url.username().is_empty()
         && url.password().is_none()
         && url.fragment().is_none()
-        && if matches!(source, Source::Cve | Source::Osv) {
+        && if source == Source::Ubuntu {
+            url.query().is_none()
+                && url
+                    .path()
+                    .strip_prefix(expected.path())
+                    .and_then(|p| p.strip_suffix(".json"))
+                    .is_some_and(|id| super::model::normalize_cve(id).as_deref() == Some(id))
+        } else if matches!(source, Source::Cve | Source::Osv) {
             url.query().is_none()
                 && url
                     .path()

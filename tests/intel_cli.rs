@@ -94,7 +94,10 @@ fn creates_a_cache_only_on_update_and_reports_unknown_kev_before_first_snapshot(
             .unwrap(),
     );
     assert_eq!(status["initialized"], true);
-    assert_eq!(status["sources"].as_array().unwrap().len(), 5);
+    assert_eq!(
+        status["sources"].as_array().unwrap().len(),
+        syntrix::intel::model::Source::ALL.len()
+    );
 }
 
 #[test]

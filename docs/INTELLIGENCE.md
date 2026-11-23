@@ -31,8 +31,9 @@ pagination and report `has_more`.
 | `cve` (alias `mitre`) | [CVE Program public record API](https://cveawg.mitre.org/api/cve/CVE-2025-55753), by CVE ID | None |
 | `github` | [GitHub global reviewed advisories](https://docs.github.com/en/rest/security-advisories/global-advisories), paged by modification date or CVE ID | Optional `GITHUB_TOKEN` for higher limits |
 | `osv` | [OSV API](https://google.github.io/osv.dev/get-v1-vulns/), by exact record ID | None |
+| `ubuntu` | [Canonical Ubuntu CVE records](https://ubuntu.com/security/cves/CVE-2025-55753.json) with Ubuntu Security Notice links and release-specific package status | None |
 
-CVE Program and OSV default to a bounded batch of unchecked or stale IDs
+CVE Program, OSV and Ubuntu default to a bounded batch of unchecked or stale IDs
 already known to the cache, prioritizing unchecked records. These are not bulk
 mirrors. An explicit `--id` refreshes one identifier; non-CVE identifiers such
 as a GHSA ID require `--source osv`. KEV always downloads or conditionally
@@ -70,7 +71,9 @@ Recognized advisory and patch references are preserved as originally provided;
 references are not followed and exploit references and raw descriptions are
 not imported. Package-ecosystem expressions and OSV Git events are retained
 as metadata, not treated as interchangeable with CPE versions. Vector-only
-CVSS data is stored without inventing a numeric score.
+CVSS data is stored without inventing a numeric score. Ubuntu fixed package
+revisions use `ubuntu:CODENAME:PACKAGE` lookup keys and are never compared to
+upstream service banners.
 
 To supplement Stage 5 with cached metadata, pass the local SQLite file:
 

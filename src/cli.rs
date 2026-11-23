@@ -220,7 +220,7 @@ pub enum IntelCommand {
 
 #[derive(Debug, Args)]
 pub struct IntelUpdateArgs {
-    /// Select providers, repeatable (default: all five).
+    /// Select providers, repeatable (default: all supported sources).
     #[arg(long, value_enum)]
     pub source: Vec<Source>,
 
