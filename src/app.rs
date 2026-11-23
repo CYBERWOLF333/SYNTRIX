@@ -9,6 +9,7 @@ use crate::cli::{
     AssessArgs, Cli, Command, CommonRunArgs, DiscoverArgs, ScanArgs, ScopeCommand, TargetArgs,
 };
 use crate::config::Profile;
+use crate::document;
 use crate::fingerprint::FingerprintOptions;
 use crate::intel;
 use crate::net::targets::{Target, expand_targets};
@@ -16,10 +17,8 @@ use crate::pipeline::{ScanOptions, run_scan};
 use crate::report;
 use crate::scan::ports::parse_ports;
 use crate::scope::{Authorization, SCOPE_TEMPLATE, Scope};
-use anyhow::{Context as _, Result, bail, ensure};
+use anyhow::{Result, bail, ensure};
 use serde_json::json;
-use std::fs::File;
-use std::io::{self, Write};
 use std::path::Path;
 use std::process::ExitCode;
 use tokio_util::sync::CancellationToken;
@@ -59,6 +58,27 @@ pub async fn run(cli: Cli) -> Result<ExitCode> {
         audit.event("invocation", json!({"mode":"intelligence"}));
         return intel::run(&path, args.command, &audit).await;
     }
+    if let Command::Risk(args) = &cli.command {
+        let audit = offline_log(
+            &audit_path,
+            std::iter::once(args.report.as_path()).chain(args.policy.as_deref()),
+            "risk",
+        )?;
+        let assessment = document::read_json(&args.report, document::MAX_DOCUMENT_BYTES)?;
+        let policy = args
+            .policy
+            .as_ref()
+            .map(|p| document::read_json(p, 1024 * 1024))
+            .transpose()?
+            .unwrap_or_default();
+        let priorities = crate::risk::prioritize(assessment, &policy)?;
+        document::output_json(args.output.as_deref(), &priorities)?;
+        audit.event(
+            "risk_finish",
+            json!({"report_id":priorities.scan.report_id,"items":priorities.items.len()}),
+        );
+        return Ok(ExitCode::SUCCESS);
+    }
     let command_line = std::env::args().collect::<Vec<_>>().join(" ");
     if let Command::Assess(args) = &cli.command {
         return assess_saved(args, &audit_path, &command_line);
@@ -84,7 +104,9 @@ pub async fn run(cli: Cli) -> Result<ExitCode> {
         Command::Scope(ScopeCommand::Check(args)) => scope_check(&ctx, &args).await,
         Command::Scan(args) => scan(&ctx, args).await,
         Command::Discover(args) => discover(&ctx, args).await,
-        Command::Assess(_) | Command::Intel(_) => unreachable!("handled before scan scope loading"),
+        Command::Assess(_) | Command::Intel(_) | Command::Risk(_) => {
+            unreachable!("handled before scan scope loading")
+        }
     }
 }
 
@@ -116,18 +138,7 @@ fn assess_saved(args: &AssessArgs, audit_path: &Path, command_line: &str) -> Res
     } else {
         assess::evaluate(&report, &catalog)?
     };
-    if let Some(path) = &args.output {
-        let file = File::create_new(path)
-            .with_context(|| format!("creating findings file {}", path.display()))?;
-        let mut writer = io::BufWriter::new(file);
-        serde_json::to_writer_pretty(&mut writer, &assessment)?;
-        writeln!(writer)?;
-        writer.flush()?;
-    } else {
-        let mut stdout = io::stdout().lock();
-        serde_json::to_writer_pretty(&mut stdout, &assessment)?;
-        writeln!(stdout)?;
-    }
+    document::output_json(args.output.as_deref(), &assessment)?;
     audit.event(
         "assessment_finish",
         json!({
@@ -136,6 +147,22 @@ fn assess_saved(args: &AssessArgs, audit_path: &Path, command_line: &str) -> Res
         }),
     );
     Ok(ExitCode::SUCCESS)
+}
+
+fn offline_log<'a>(
+    path: &Path,
+    inputs: impl IntoIterator<Item = &'a Path>,
+    mode: &str,
+) -> Result<AuditLog> {
+    for input in inputs {
+        ensure!(
+            !same_file(path, input),
+            "audit log must not point to an input document"
+        );
+    }
+    let audit = AuditLog::open(path)?;
+    audit.event("invocation", json!({"mode":mode}));
+    Ok(audit)
 }
 
 fn same_file(a: &Path, b: &Path) -> bool {

@@ -13,13 +13,12 @@ use self::identity::Release;
 use self::model::{
     AssessmentReport, Coverage, Endpoint, Evidence, Finding, FindingStatus, ScanSnapshot,
 };
+use crate::document::{MAX_DOCUMENT_BYTES, read_local_file};
 use crate::model::{Certainty, ScanReport, Transport};
 use crate::net::preview_bytes;
 use anyhow::{Context, Result, ensure};
 use chrono::Utc;
 use std::collections::BTreeSet;
-use std::fs::File;
-use std::io::Read;
 use std::path::Path;
 
 const MIN_FINGERPRINT_CONFIDENCE: u8 = 90;
@@ -201,29 +200,8 @@ fn match_advisories(
 }
 
 pub(crate) fn read_scan_report(path: &Path) -> Result<ScanReport> {
-    const MAX_REPORT_BYTES: usize = 64 * 1024 * 1024;
-    let json = read_local_file(path, MAX_REPORT_BYTES)?;
+    let json = read_local_file(path, MAX_DOCUMENT_BYTES)?;
     serde_json::from_slice(&json).with_context(|| format!("invalid scan report {}", path.display()))
-}
-
-fn read_local_file(path: &Path, limit: usize) -> Result<Vec<u8>> {
-    let meta = std::fs::metadata(path).with_context(|| format!("opening {}", path.display()))?;
-    ensure!(meta.is_file(), "{} is not a regular file", path.display());
-    ensure!(
-        meta.len() <= limit as u64,
-        "{} exceeds {limit} bytes",
-        path.display()
-    );
-    let mut bytes = Vec::new();
-    File::open(path)
-        .and_then(|f| f.take((limit + 1) as u64).read_to_end(&mut bytes))
-        .with_context(|| format!("reading {}", path.display()))?;
-    ensure!(
-        bytes.len() <= limit,
-        "{} exceeds {limit} bytes",
-        path.display()
-    );
-    Ok(bytes)
 }
 
 #[cfg(test)]

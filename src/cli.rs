@@ -63,6 +63,8 @@ pub enum Command {
     Assess(AssessArgs),
     /// Refresh official advisory metadata or query the SQLite cache offline.
     Intel(IntelArgs),
+    /// Prioritize remediation from a saved assessment, without network access.
+    Risk(RiskArgs),
     /// Manage and validate the engagement scope.
     #[command(subcommand)]
     Scope(ScopeCommand),
@@ -187,6 +189,21 @@ pub struct AssessArgs {
 
     /// Write JSON findings to a new file instead of stdout.
     #[arg(short, long, value_name = "FINDINGS.json")]
+    pub output: Option<PathBuf>,
+}
+
+#[derive(Debug, Args)]
+pub struct RiskArgs {
+    /// Saved assessment JSON from `syntrix assess`.
+    #[arg(value_name = "ASSESSMENT.json")]
+    pub report: PathBuf,
+
+    /// Optional JSON policy with operator-declared asset exposure, importance and fix status.
+    #[arg(long, value_name = "POLICY.json")]
+    pub policy: Option<PathBuf>,
+
+    /// Write JSON priorities to a new file instead of stdout.
+    #[arg(short, long, value_name = "RISK.json")]
     pub output: Option<PathBuf>,
 }
 
