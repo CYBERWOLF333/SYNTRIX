@@ -4,6 +4,7 @@
 //! See `docs/ARCHITECTURE.md` for the full design.
 
 pub mod app;
+pub mod assess;
 pub mod audit;
 pub mod cli;
 pub mod config;

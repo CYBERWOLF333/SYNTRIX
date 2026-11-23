@@ -1,0 +1,24 @@
+{
+  "schema_version": 1,
+  "id": "localhost-test-only",
+  "revision": "1",
+  "advisories": [
+    {
+      "cve": "CVE-2099-0001",
+      "title": "Test-only advisory fixture, not a published CVE",
+      "severity": "high",
+      "remediation": "Fixture: verify and update the installed package.",
+      "affected": [
+        {
+          "cpe": "cpe:2.3:a:openbsd:openssh:9.8:p1:*:*:*:*:*:*",
+          "version_scheme": "openssh_portable"
+        },
+        {
+          "cpe": "cpe:2.3:a:openbsd:openssh:*:*:*:*:*:*:*:*",
+          "version_scheme": "openssh_portable",
+          "version_range": { "start_including": "9.8p1", "end_excluding": "9.8p2" }
+        }
+      ]
+    }
+  ]
+}

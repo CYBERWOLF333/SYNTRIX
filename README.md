@@ -17,9 +17,9 @@ listed as implemented is real, compiled, and tested; nothing is simulated.
 | 2 | TCP connect scanning, adaptive timing, rate limiting, reports (JSON/MD/terminal) | ✅ done |
 | 3 | Host discovery (ICMP, TCP ping, ARP table), reverse DNS, UDP scanning | ✅ done |
 | 4 | Service fingerprinting (banners, TLS, HTTP, protocol probes, confidence) | ✅ done |
-| 5 | Enumeration modules (HTTP, DNS, SMB, SSH, databases) | planned |
-| 6 | Vulnerability detection plugins | planned |
-| 7 | CVE / KEV / Exploit-DB intelligence (SQLite, offline mode) | planned |
+| 5 | Offline vulnerability detection and configuration checks | ✅ done |
+| 6 | Advisory-source adapters and offline intelligence storage | planned |
+| 7 | Enumeration modules (HTTP, DNS, SMB, SSH, databases) | planned |
 | 8 | Risk prioritization | planned |
 | 9 | Authorized read-only post-access audit module | planned |
 | 10 | Ratatui dashboard, HTML/CSV reports, resumable state, release | planned |
@@ -47,8 +47,11 @@ syntrix discover 192.168.56.0/24
 syntrix scan 192.168.56.10
 syntrix scan 192.168.56.10 --ports 1-10000
 syntrix scan 192.168.56.10 --udp --udp-ports 53,123,161
-syntrix scan 192.168.56.10 --fingerprint -p 22,80,443,5432
+syntrix scan 192.168.56.10 --fingerprint -p 22,80,443,5432 -o scan.json
 syntrix scan 192.168.56.0/24 --profile safe -o report.json -o report.md
+
+# 3. Assess saved observations offline; this does not contact any target.
+syntrix assess scan.json -o findings.json
 ```
 
 Loopback works without a scope file: `syntrix scan 127.0.0.1 -p 1-1024`.
@@ -59,6 +62,7 @@ Loopback works without a scope file: `syntrix scan 127.0.0.1 -p 1-1024`.
 |---|---|
 | `scan <targets>` | Host discovery, port scan (TCP and optional UDP), optional service fingerprinting |
 | `discover <targets>` | Host discovery only |
+| `assess SCAN.json` | Evaluate saved observations and a local advisory catalog; no network I/O |
 | `scope init/show/check` | Create, display and dry-run the engagement scope |
 
 Targets: `10.0.0.5`, `10.0.0.0/24`, `10.0.0.10-50`, `10.0.0.10-10.0.1.20`,
@@ -99,6 +103,18 @@ JSON includes the `service` object with evidence and a confidence score from
 0–100; terminal and Markdown reports show a summary. A strong framed reply
 scores higher than an explicit banner or PostgreSQL's one-byte SSL negotiation
 reply. Scores are not probabilities, and advertised versions are not verified.
+
+## Offline vulnerability assessment
+
+`assess` evaluates a saved fingerprint report. It records confirmed properties
+such as expired TLS certificates, suspected CVEs from precise version matches,
+and informational observations such as cleartext HTTP responses. Findings carry
+severity, confidence, evidence, and remediation. No new connections are made.
+
+The bundled catalog is a small starter set, not a complete CVE feed. Use
+`--signatures CATALOG.json` to replace it with a vetted local catalog. See the
+[offline assessment guide](docs/OFFLINE_ASSESSMENT.md) for supported CPE and
+version formats, JSON output, and coverage limitations.
 
 ## Accuracy model
 
@@ -143,8 +159,9 @@ When a method is unavailable, it is recorded as skipped in the report.
 
 ## Audit log
 
-Every invocation, rejected target, scan start and scan finish is appended as JSON
-lines to `~/.local/share/syntrix/audit.log` (override with `--audit-log`).
+Invocations, rejected targets, scan start/finish and assessment summaries are
+appended as JSON lines to `~/.local/share/syntrix/audit.log` (override with
+`--audit-log`).
 
 ## Testing
 

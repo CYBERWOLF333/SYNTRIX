@@ -1,0 +1,37 @@
+{
+  "schema_version": 1,
+  "id": "syntrix-starter",
+  "revision": "1",
+  "advisories": [
+    {
+      "cve": "CVE-2025-55753",
+      "title": "Apache HTTP Server ACME certificate renewal advisory",
+      "severity": "low",
+      "reference": "https://httpd.apache.org/security/vulnerabilities_24.html#CVE-2025-55753",
+      "applicability_note": "The vendor advisory concerns automatic certificate renewal with mod_md. Module use and installed package fixes are not verified by an HTTP fingerprint.",
+      "remediation": "Verify the installed package and its vendor security status. If applicable, install a supported release with the fix (upstream 2.4.66 or later, or the vendor's fixed package).",
+      "affected": [
+        {
+          "cpe": "cpe:2.3:a:apache:http_server:*:*:*:*:*:*:*:*",
+          "version_scheme": "dotted_triplet",
+          "version_range": { "start_including": "2.4.30", "end_excluding": "2.4.66" }
+        }
+      ]
+    },
+    {
+      "cve": "CVE-2025-53020",
+      "title": "Apache HTTP Server HTTP/2 availability advisory",
+      "severity": "medium",
+      "reference": "https://httpd.apache.org/security/vulnerabilities_24.html#CVE-2025-53020",
+      "applicability_note": "This concerns the HTTP/2 module. Version evidence here does not establish that HTTP/2 is enabled or that the installed package lacks a vendor fix.",
+      "remediation": "Check the installed package and module configuration against the vendor advisory. If affected, install a supported release containing the fix (upstream 2.4.64 or later, or the vendor's fixed package).",
+      "affected": [
+        {
+          "cpe": "cpe:2.3:a:apache:http_server:*:*:*:*:*:*:*:*",
+          "version_scheme": "dotted_triplet",
+          "version_range": { "start_including": "2.4.17", "end_including": "2.4.63" }
+        }
+      ]
+    }
+  ]
+}

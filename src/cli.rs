@@ -57,6 +57,8 @@ pub enum Command {
         after_help = "EXAMPLES:\n  syntrix discover 192.168.56.0/24\n  syntrix discover 192.168.56.0/24 --profile safe -o hosts.json"
     )]
     Discover(DiscoverArgs),
+    /// Assess a saved SYNTRIX scan report offline, without probing hosts.
+    Assess(AssessArgs),
     /// Manage and validate the engagement scope.
     #[command(subcommand)]
     Scope(ScopeCommand),
@@ -163,6 +165,21 @@ pub struct DiscoverArgs {
 
     #[command(flatten)]
     pub common: CommonRunArgs,
+}
+
+#[derive(Debug, Args)]
+pub struct AssessArgs {
+    /// Saved JSON scan report (use scan --fingerprint to collect service evidence).
+    #[arg(value_name = "SCAN.json")]
+    pub report: PathBuf,
+
+    /// Local normalized advisory catalog; replaces the bundled starter catalog.
+    #[arg(long, value_name = "CATALOG.json")]
+    pub signatures: Option<PathBuf>,
+
+    /// Write JSON findings to a new file instead of stdout.
+    #[arg(short, long, value_name = "FINDINGS.json")]
+    pub output: Option<PathBuf>,
 }
 
 #[derive(Debug, Subcommand)]

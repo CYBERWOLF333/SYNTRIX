@@ -1,7 +1,13 @@
 //! Command dispatch.
 
+use crate::assess::{
+    self,
+    catalog::{AdvisorySource, OfflineSource},
+};
 use crate::audit::AuditLog;
-use crate::cli::{Cli, Command, CommonRunArgs, DiscoverArgs, ScanArgs, ScopeCommand, TargetArgs};
+use crate::cli::{
+    AssessArgs, Cli, Command, CommonRunArgs, DiscoverArgs, ScanArgs, ScopeCommand, TargetArgs,
+};
 use crate::config::Profile;
 use crate::fingerprint::FingerprintOptions;
 use crate::net::targets::{Target, expand_targets};
@@ -9,8 +15,11 @@ use crate::pipeline::{ScanOptions, run_scan};
 use crate::report;
 use crate::scan::ports::parse_ports;
 use crate::scope::{Authorization, SCOPE_TEMPLATE, Scope};
-use anyhow::{Result, bail};
+use anyhow::{Context as _, Result, bail, ensure};
 use serde_json::json;
+use std::fs::File;
+use std::io::{self, Write};
+use std::path::Path;
 use std::process::ExitCode;
 use tokio_util::sync::CancellationToken;
 
@@ -38,10 +47,13 @@ pub async fn run(cli: Cli) -> Result<ExitCode> {
         return Ok(ExitCode::SUCCESS);
     }
 
-    let scope = Scope::load(cli.scope.as_deref())?;
     let audit_path = cli.audit_log.clone().unwrap_or_else(AuditLog::default_path);
-    let audit = AuditLog::open(&audit_path)?;
     let command_line = std::env::args().collect::<Vec<_>>().join(" ");
+    if let Command::Assess(args) = &cli.command {
+        return assess_saved(args, &audit_path, &command_line);
+    }
+    let scope = Scope::load(cli.scope.as_deref())?;
+    let audit = AuditLog::open(&audit_path)?;
     audit.event(
         "invocation",
         json!({"command_line": command_line, "scope": scope.engagement, "scope_source": scope.source}),
@@ -61,6 +73,70 @@ pub async fn run(cli: Cli) -> Result<ExitCode> {
         Command::Scope(ScopeCommand::Check(args)) => scope_check(&ctx, &args).await,
         Command::Scan(args) => scan(&ctx, args).await,
         Command::Discover(args) => discover(&ctx, args).await,
+        Command::Assess(_) => unreachable!("handled offline above"),
+    }
+}
+
+fn assess_saved(args: &AssessArgs, audit_path: &Path, command_line: &str) -> Result<ExitCode> {
+    // Output is create-new; also prevent the append-only log from aliasing an input.
+    for input in std::iter::once(args.report.as_path()).chain(args.signatures.as_deref()) {
+        ensure!(
+            !same_file(audit_path, input),
+            "audit log must not point to an assessment input file"
+        );
+    }
+    let audit = AuditLog::open(audit_path)?;
+    audit.event(
+        "invocation",
+        json!({"command_line": command_line, "mode": "offline-assessment"}),
+    );
+    let report = assess::read_scan_report(&args.report)?;
+    let catalog = args
+        .signatures
+        .as_deref()
+        .map_or(OfflineSource::Bundled, OfflineSource::File)
+        .load()?;
+    let assessment = assess::evaluate(&report, &catalog)?;
+    if let Some(path) = &args.output {
+        let file = File::create_new(path)
+            .with_context(|| format!("creating findings file {}", path.display()))?;
+        let mut writer = io::BufWriter::new(file);
+        serde_json::to_writer_pretty(&mut writer, &assessment)?;
+        writeln!(writer)?;
+        writer.flush()?;
+    } else {
+        let mut stdout = io::stdout().lock();
+        serde_json::to_writer_pretty(&mut stdout, &assessment)?;
+        writeln!(stdout)?;
+    }
+    audit.event(
+        "assessment_finish",
+        json!({
+            "report_id": assessment.scan.report_id, "scan_completed": assessment.scan.completed,
+            "catalog": assessment.catalog, "coverage": assessment.coverage,
+        }),
+    );
+    Ok(ExitCode::SUCCESS)
+}
+
+fn same_file(a: &Path, b: &Path) -> bool {
+    if a == b {
+        return true;
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt;
+        std::fs::metadata(a)
+            .ok()
+            .zip(std::fs::metadata(b).ok())
+            .is_some_and(|(a, b)| (a.dev(), a.ino()) == (b.dev(), b.ino()))
+    }
+    #[cfg(not(unix))]
+    {
+        std::fs::canonicalize(a)
+            .ok()
+            .zip(std::fs::canonicalize(b).ok())
+            .is_some_and(|(a, b)| a == b)
     }
 }
 

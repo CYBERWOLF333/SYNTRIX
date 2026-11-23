@@ -7,9 +7,10 @@
    decision is written to the audit log.
 2. **Evidence over assumption.** Results carry a certainty level
    (`Confirmed` / `Inferred` / `Uncertain`). Port numbers never determine service identity.
-3. **Provenance.** Every engine appends `CheckRecord`s (performed / skipped /
-   failed, with the reason) to the report timeline.
-4. **No automatic exploitation.** The pipeline stops at assessment and reporting.
+3. **Provenance.** Scan engines append `CheckRecord`s (performed / skipped /
+   failed, with the reason) to the report timeline. Offline assessment links the
+   saved scan, catalog revision and observed evidence.
+4. **No automatic exploitation.** Assessment only interprets saved observations.
 5. **Safe defaults.** Conservative profiles; scope-file rate and concurrency
    caps override the CLI.
 
@@ -19,7 +20,8 @@
 syntrix/
 ├── Cargo.toml
 ├── README.md
-├── docs/ARCHITECTURE.md
+├── docs/                      # architecture and offline assessment format
+├── data/advisories.json       # vetted starter catalog (embedded at build time)
 ├── lab/lab_services.py        # local ground-truth services for testing
 ├── src/
 │   ├── main.rs                # entry point
@@ -47,21 +49,21 @@ syntrix/
 │   │   ├── udp.rs             # UDP probe, protocol payloads, classification
 │   │   └── ports.rs           # port specs and profiles
 │   ├── fingerprint/           # ENGINE 3: bounded protocol identification
-│   └── report/                # ENGINE 7: reporting
+│   ├── assess/                # ENGINE 4: offline detectors and advisory matching
+│   └── report/                # scan report rendering
 │       ├── mod.rs             # format dispatch (by extension)
 │       ├── terminal.rs
 │       └── markdown.rs
-└── tests/                      # TCP and fingerprint integration tests on loopback
+└── tests/                     # TCP, fingerprinting and assessment tests on loopback
 ```
 
 Planned modules, added in later phases:
 
 | Module | Phase | Responsibility |
 |---|---|---|
-| `enumerate/` | 5 | Plugin trait `Enumerator { applies_to(&Service), run(&Ctx) }`; HTTP, DNS, SMB, SSH, DB modules with request budgets |
-| `vuln/` | 6 | Plugin trait `Detector`; findings classed Confirmed / StronglySuspected / PotentiallyAffected / Informational |
-| `intel/` | 7 | SQLx/SQLite store; NVD 2.0, CISA KEV, OSV, GHSA, Exploit-DB adapters; CPE and version-range matching; offline mode |
-| `risk/` | 8 | Transparent scoring: CVSS × confidence × KEV × exposure × exploit references |
+| `intel/` | 6 | Advisory metadata adapters (NVD, CISA KEV, MITRE CVE) and offline storage; normalize applicable records through `AdvisorySource` |
+| `enumerate/` | 7 | Scoped service modules for HTTP, DNS, SMB, SSH and databases, with request budgets |
+| `risk/` | 8 | Transparent prioritization using advisory severity, evidence strength and policy context |
 | `audit_local/` | 9 | Read-only local posture checks; never collects secret values |
 | `tui/` | 10 | Ratatui dashboard |
 | `state/` | 10 | Persistent / resumable assessments |
@@ -69,14 +71,13 @@ Planned modules, added in later phases:
 ## Data flow
 
 ```
-targets ──► scope filter ──► discovery ──► TCP/UDP scan ──► fingerprint ──► [enumerate]
-              │ (audit)        │ evidence     │ PortResult                         │
-              ▼                ▼              ▼                                    ▼
-           rejected        HostStatus     port_counts          [vuln] ──► [intel] ──► [risk]
-                                                                                │
-                                              ScanReport ◄──────────────────────┘
-                                                  │
-                                       terminal / JSON / Markdown
+targets ──► scope filter ──► discovery ──► TCP/UDP scan ──► opt-in fingerprinting
+              │ (audit)                   │                          │
+              ▼                           └─────────► ScanReport ◄──┘
+           rejected                                       │
+                                               terminal / JSON / Markdown
+
+saved scan JSON + validated local advisory catalog ──► assess ──► findings JSON
 ```
 
 ## Scan engine
@@ -135,8 +136,26 @@ targets ──► scope filter ──► discovery ──► TCP/UDP scan ──
   identify a service does not change the port state, certainty or attempts.
   TLS metadata reports what the peer presented, not a trust decision.
 
+## Offline vulnerability assessment engine
+
+- `assess` accepts a saved `ScanReport`, not target specifications. It has no
+  discovery, scanner, DNS, or live verification path.
+- `assess/identity.rs` derives a candidate CPE and a comparable release from
+  explicit protocol evidence. The catalog validates and indexes applicability
+  by CPE vendor/product, release scheme, and exact or bounded version range.
+- Passive detector modules consume immutable observations. Confirmed findings
+  describe observed configuration properties; version matches remain suspected.
+  The versioned findings JSON records the source scan, catalog and coverage
+  separately from the original port report.
+- `AdvisorySource` and `CatalogDocument` separate future source adapters from
+  the validator and matcher. Signatures are data only. See
+  [Offline vulnerability assessment](OFFLINE_ASSESSMENT.md) for the schema.
+
 ## Known limitations (current phase)
 
+- Offline assessment is limited to recorded evidence and the selected catalog.
+  Banner matches cannot establish vendor backports, runtime applicability or
+  exploitation. Full NVD applicability expressions and live feeds are not implemented.
 - HTTP uses HTTP/1.x over plain TCP or direct TLS. There is no HTTP/2-only,
   QUIC/HTTP/3 or STARTTLS fingerprinting, and SMB probes use direct SMB2/3
   only. Specialized client-first protocols on nonstandard ports need hints.
