@@ -65,6 +65,8 @@ pub enum Command {
     Intel(IntelArgs),
     /// Prioritize remediation from a saved assessment, without network access.
     Risk(RiskArgs),
+    /// Run a read-only Linux posture audit on this machine only.
+    Audit(LocalAuditArgs),
     /// Manage and validate the engagement scope.
     #[command(subcommand)]
     Scope(ScopeCommand),
@@ -189,6 +191,30 @@ pub struct AssessArgs {
 
     /// Write JSON findings to a new file instead of stdout.
     #[arg(short, long, value_name = "FINDINGS.json")]
+    pub output: Option<PathBuf>,
+}
+
+#[derive(Debug, Clone, Copy, ValueEnum)]
+pub enum AuditTarget {
+    Localhost,
+}
+
+#[derive(Debug, Args)]
+pub struct LocalAuditArgs {
+    /// This machine only; no remote sessions are supported.
+    #[arg(value_enum)]
+    pub target: AuditTarget,
+
+    /// Exact engagement reference from the required explicit --scope file.
+    #[arg(long, value_name = "ENGAGEMENT_REFERENCE")]
+    pub authorize: String,
+
+    /// Optional read-only vendor cache for Ubuntu package revision checks.
+    #[arg(long, value_name = "SQLITE")]
+    pub intel_db: Option<PathBuf>,
+
+    /// Write JSON evidence to a new file instead of stdout.
+    #[arg(short, long, value_name = "AUDIT.json")]
     pub output: Option<PathBuf>,
 }
 

@@ -58,6 +58,27 @@ pub async fn run(cli: Cli) -> Result<ExitCode> {
         audit.event("invocation", json!({"mode":"intelligence"}));
         return intel::run(&path, args.command, &audit).await;
     }
+    if let Command::Audit(args) = &cli.command {
+        let Some(path) = cli.scope.as_deref() else {
+            bail!("local audit requires an explicit --scope file");
+        };
+        let scope = Scope::from_file(path)?;
+        crate::audit_local::authorize(&scope, &args.authorize)?;
+        let audit = offline_log(
+            &audit_path,
+            std::iter::once(path).chain(args.intel_db.as_deref()),
+            "local-audit",
+        )?;
+        let cache = args
+            .intel_db
+            .as_deref()
+            .map(intel::store::Store::open_read_only)
+            .transpose()?;
+        let report = crate::audit_local::collect(&scope, &args.authorize, cache.as_ref())?;
+        document::output_json(args.output.as_deref(), &report)?;
+        audit.event("local_audit_finish",json!({"report_id":report.id,"checks":report.checks.len(),"findings":report.findings.len()}));
+        return Ok(ExitCode::SUCCESS);
+    }
     if let Command::Risk(args) = &cli.command {
         let audit = offline_log(
             &audit_path,
@@ -104,7 +125,7 @@ pub async fn run(cli: Cli) -> Result<ExitCode> {
         Command::Scope(ScopeCommand::Check(args)) => scope_check(&ctx, &args).await,
         Command::Scan(args) => scan(&ctx, args).await,
         Command::Discover(args) => discover(&ctx, args).await,
-        Command::Assess(_) | Command::Intel(_) | Command::Risk(_) => {
+        Command::Assess(_) | Command::Intel(_) | Command::Risk(_) | Command::Audit(_) => {
             unreachable!("handled before scan scope loading")
         }
     }

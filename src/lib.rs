@@ -6,6 +6,7 @@
 pub mod app;
 pub mod assess;
 pub mod audit;
+pub mod audit_local;
 pub mod cli;
 pub mod config;
 pub mod discovery;

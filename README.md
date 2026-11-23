@@ -20,8 +20,8 @@ listed as implemented is real, compiled, and tested; nothing is simulated.
 | 5 | Offline vulnerability detection and configuration checks | ✅ done |
 | 6 | CVE intelligence: NVD, CISA KEV, CVE Program, GitHub, OSV, SQLite | ✅ done |
 | 7 | Offline risk prioritization and asset summaries | ✅ done |
-| 8 | Authorized local posture audit | planned |
-| 9 | Authorized read-only post-access audit module | planned |
+| 8 | Authorized local Linux posture audit | ✅ done |
+| 9 | Ratatui dashboard, inventory and report exports | planned |
 | 10 | Ratatui dashboard, HTML/CSV reports, resumable state, release | planned |
 
 ## Building
@@ -64,7 +64,8 @@ Loopback works without a scope file: `syntrix scan 127.0.0.1 -p 1-1024`.
 | `discover <targets>` | Host discovery only |
 | `assess SCAN.json` | Evaluate saved observations and optional cached intelligence; no network I/O |
 | `intel update/search/lookup/kev/status` | Refresh official advisory metadata or query the SQLite cache offline |
-| `risk ASSESSMENT.json` | Prioritize verified remediation work from saved findings; see [risk policy](docs/RISK.md) |
+| `risk ASSESSMENT.json` | Prioritize remediation work from saved findings; see [risk policy](docs/RISK.md) |
+| `audit localhost` | Read-only Linux posture checks with a [separate explicit authorization](docs/LOCAL_AUDIT.md) |
 | `scope init/show/check` | Create, display and dry-run the engagement scope |
 
 Targets: `10.0.0.5`, `10.0.0.0/24`, `10.0.0.10-50`, `10.0.0.10-10.0.1.20`,

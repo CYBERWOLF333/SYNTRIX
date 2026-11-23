@@ -320,6 +320,18 @@ impl Store {
         )?))
     }
 
+    pub(crate) fn ubuntu_records(&self, release: &str) -> Result<Vec<Record>> {
+        let prefix = format!("ubuntu:{}:", lookup_key(release));
+        // ';' sorts immediately after ':' in SQLite's binary collation.
+        let limit = format!("ubuntu:{};", lookup_key(release));
+        let records = self.records("SELECT r.payload FROM records r JOIN (SELECT DISTINCT id FROM products WHERE source='ubuntu' AND value>=?1 AND value<?2) p USING(id) WHERE r.source='ubuntu' ORDER BY r.id LIMIT 10001", params![prefix,limit])?;
+        ensure!(
+            records.len() <= 10_000,
+            "too many cached Ubuntu advisories for this release"
+        );
+        Ok(records)
+    }
+
     pub(crate) fn candidates(&self, product: &str) -> Result<Vec<Record>> {
         let result = self.records("SELECT r.payload FROM products p JOIN records r USING(source,id) WHERE p.value=?1 AND r.source='nvd' ORDER BY r.id LIMIT 10001", [product])?;
         ensure!(
