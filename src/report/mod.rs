@@ -3,9 +3,33 @@
 pub mod markdown;
 pub mod terminal;
 
-use crate::model::ScanReport;
+use crate::model::{ScanReport, ServiceFingerprint};
 use anyhow::{Context, Result, bail};
+use std::fmt::Write;
 use std::path::Path;
+
+pub(crate) fn service_label(s: &ServiceFingerprint) -> String {
+    let mut label = format!("{} (confidence {}/100)", s.protocol, s.confidence);
+    if let Some(http) = &s.http {
+        let _ = write!(label, " · {} {}", http.version, http.status_code);
+        if let Some(server) = http.headers.get("server").and_then(|v| v.first()) {
+            let _ = write!(label, " · Server: {server}");
+        }
+    }
+    if let Some(tls) = &s.tls {
+        let _ = write!(label, " · {}", tls.version);
+        if let Some(cert) = &tls.certificate {
+            let _ = write!(label, " · Subject: {}", cert.subject);
+        }
+    }
+    if let Some(version) = &s.version {
+        let _ = write!(label, " · {version}");
+    }
+    if let Some(banner) = &s.banner {
+        let _ = write!(label, " · {banner}");
+    }
+    label
+}
 
 pub fn to_json(report: &ScanReport) -> Result<String> {
     Ok(serde_json::to_string_pretty(report)?)

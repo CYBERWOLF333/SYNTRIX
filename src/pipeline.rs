@@ -4,9 +4,10 @@
 use crate::app::Context;
 use crate::config::{Profile, Tuning};
 use crate::discovery;
+use crate::fingerprint::{self, FingerprintOptions};
 use crate::model::{
     CheckRecord, CheckStatus, DiscoveryEvidence, HostResult, HostStatus, PortResult, PortState,
-    ScanReport,
+    ScanReport, Transport,
 };
 use crate::net::targets::Target;
 use crate::scan::{ResultSink, ScanEngine};
@@ -24,6 +25,7 @@ pub struct ScanOptions {
     pub target_specs: Vec<String>,
     pub tcp_ports: Vec<u16>,
     pub udp_ports: Vec<u16>,
+    pub fingerprint: Option<FingerprintOptions>,
     pub profile: Profile,
     pub tuning: Tuning,
     /// Run host discovery and only port-scan hosts that answered.
@@ -53,6 +55,7 @@ pub async fn run_scan(ctx: &Context, opts: ScanOptions, cancel: CancellationToke
         json!({
             "report_id": report.id, "hosts": all_ips.len(), "tcp_ports": opts.tcp_ports.len(),
             "udp_ports": opts.udp_ports.len(), "discovery": opts.discovery,
+            "fingerprint": opts.fingerprint.is_some(),
             "profile": opts.profile.name(), "rate_per_sec": opts.tuning.rate_per_sec,
             "max_concurrency": opts.tuning.max_concurrency,
         }),
@@ -180,7 +183,12 @@ pub async fn run_scan(ctx: &Context, opts: ScanOptions, cancel: CancellationToke
         let total = (scan_ips.len() * opts.udp_ports.len()) as u64;
         let pb = progress_bar(total, opts.quiet, "udp");
         let results = engine
-            .udp_scan(&scan_ips, &opts.udp_ports, live_sink(&pb, "udp"))
+            .udp_scan_with_detection(
+                &scan_ips,
+                &opts.udp_ports,
+                live_sink(&pb, "udp"),
+                opts.fingerprint.as_ref(),
+            )
             .await;
         pb.finish_and_clear();
         let n = results.len();
@@ -193,7 +201,48 @@ pub async fn run_scan(ctx: &Context, opts: ScanOptions, cancel: CancellationToke
         ));
     }
 
-    // ---- 4. Host status from port responses ---------------------------------
+    // ---- 4. Service fingerprinting ------------------------------------------
+    if let Some(options) = &opts.fingerprint {
+        let pb = spinner(opts.quiet, "identifying services on open ports");
+        let tcp = fingerprint::tcp_services(&engine, &ctx.scope, &mut hosts, options).await;
+        pb.finish_and_clear();
+        let (mut udp_checked, mut udp_identified) = (0, 0);
+        for port in hosts.values().flat_map(HostResult::open_ports) {
+            if port.transport == Transport::Udp && options.udp_dns(port.port) {
+                udp_checked += 1;
+                udp_identified += usize::from(port.service.is_some());
+            }
+        }
+        let (status, detail) = if cancel.is_cancelled() {
+            (
+                CheckStatus::Failed,
+                "scan cancelled; partial results retained",
+            )
+        } else if tcp.checked + udp_checked == 0 {
+            (
+                CheckStatus::Skipped,
+                "no open TCP ports or DNS datagram responses to identify",
+            )
+        } else {
+            (
+                CheckStatus::Performed,
+                "missing or unrecognized replies leave service unknown",
+            )
+        };
+        report.record(CheckRecord::new(
+            "fingerprint", "service-identification", status,
+            format!("{}/{} TCP services and {udp_identified}/{udp_checked} UDP DNS replies identified; {detail}", tcp.identified, tcp.checked),
+        ));
+    } else if !opts.tcp_ports.is_empty() || !opts.udp_ports.is_empty() {
+        report.record(CheckRecord::new(
+            "fingerprint",
+            "service-identification",
+            CheckStatus::Skipped,
+            "opt in with --fingerprint",
+        ));
+    }
+
+    // ---- 5. Host status from port responses ---------------------------------
     for h in hosts.values_mut() {
         let responsive = h.port_counts.open + h.port_counts.closed;
         if responsive > 0 {
@@ -208,7 +257,7 @@ pub async fn run_scan(ctx: &Context, opts: ScanOptions, cancel: CancellationToke
         }
     }
 
-    // ---- 5. Reverse DNS ------------------------------------------------------
+    // ---- 6. Reverse DNS ------------------------------------------------------
     if opts.reverse_dns && !cancel.is_cancelled() {
         let lookup: Vec<IpAddr> = hosts
             .values()

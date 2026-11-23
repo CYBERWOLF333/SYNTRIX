@@ -1,6 +1,6 @@
 //! Plain-text terminal report.
 
-use super::{host_label, not_shown};
+use super::{host_label, not_shown, service_label};
 use crate::model::{HostStatus, ScanReport};
 use std::fmt::Write;
 
@@ -61,6 +61,15 @@ pub fn render(r: &ScanReport) -> String {
                 );
                 if let Some(prev) = &p.response_preview {
                     let _ = writeln!(o, "  {:>11} response: {prev}", "");
+                }
+                if let Some(service) = &p.service {
+                    let _ = writeln!(
+                        o,
+                        "  {:>11} service: {} — {}",
+                        "",
+                        service_label(service),
+                        service.evidence
+                    );
                 }
             }
         }

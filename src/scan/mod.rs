@@ -6,6 +6,7 @@ pub mod tcp;
 pub mod udp;
 
 use crate::config::Tuning;
+use crate::fingerprint::FingerprintOptions;
 use crate::model::{Certainty, PortResult, PortState, Transport};
 use adaptive::{AdaptiveLimiter, RateLimiter, TimeoutEstimator};
 use std::net::{IpAddr, SocketAddr};
@@ -76,8 +77,19 @@ impl ScanEngine {
         ports: &[u16],
         sink: ResultSink,
     ) -> Vec<(IpAddr, PortResult)> {
-        self.fan_out(hosts, ports, sink, |ctx, addr| async move {
-            udp::udp_probe_with_retries(&ctx, addr).await
+        self.udp_scan_with_detection(hosts, ports, sink, None).await
+    }
+
+    pub(crate) async fn udp_scan_with_detection(
+        &self,
+        hosts: &[IpAddr],
+        ports: &[u16],
+        sink: ResultSink,
+        fingerprint: Option<&FingerprintOptions>,
+    ) -> Vec<(IpAddr, PortResult)> {
+        self.fan_out(hosts, ports, sink, |ctx, addr| {
+            let identify_dns = fingerprint.is_some_and(|options| options.udp_dns(addr.port()));
+            async move { udp::udp_probe_with_retries(&ctx, addr, identify_dns).await }
         })
         .await
     }
@@ -180,6 +192,7 @@ async fn tcp_probe_with_retries(ctx: &ProbeCtx, addr: SocketAddr) -> PortResult 
             rtt_ms: rtt.map(|d| d.as_secs_f64() * 1000.0),
             attempts,
             response_preview: None,
+            service: None,
         };
         match tcp::probe(addr, timeout, ctx.graceful).await {
             ProbeOutcome::Open { rtt } => {

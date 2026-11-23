@@ -12,6 +12,7 @@
 //! scanning quickly; that is reported as uncertainty, not as an open port.
 
 use super::ProbeCtx;
+use crate::fingerprint::dns;
 use crate::model::{Certainty, PortResult, PortState, Transport};
 use std::io;
 use std::net::SocketAddr;
@@ -23,7 +24,7 @@ use tokio::net::UdpSocket;
 pub fn payload_for(port: u16) -> Vec<u8> {
     match port {
         // DNS: non-recursive query for the root NS set.
-        53 => vec![0x53, 0x59, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x02, 0x00, 0x01],
+        53 => dns::QUERY.to_vec(),
         // TFTP: read request for a non-existent file (an error reply proves the service).
         69 => {
             let mut v = vec![0x00, 0x01];
@@ -147,26 +148,19 @@ fn classify(e: io::Error, rtt: Duration) -> UdpOutcome {
     }
 }
 
-/// Render response bytes for reports: printable ASCII kept, others escaped.
-pub fn preview(data: &[u8], max: usize) -> String {
-    let mut s = String::new();
-    for &b in data.iter().take(max) {
-        match b {
-            0x20..=0x7E => s.push(b as char),
-            b'\r' => s.push_str("\\r"),
-            b'\n' => s.push_str("\\n"),
-            _ => s.push_str(&format!("\\x{b:02x}")),
-        }
-    }
-    if data.len() > max {
-        s.push('…');
-    }
-    s
-}
+pub use crate::net::preview_bytes as preview;
 
-pub(crate) async fn udp_probe_with_retries(ctx: &ProbeCtx, addr: SocketAddr) -> PortResult {
+pub(crate) async fn udp_probe_with_retries(
+    ctx: &ProbeCtx,
+    addr: SocketAddr,
+    identify_dns: bool,
+) -> PortResult {
     let host = addr.ip();
-    let payload = payload_for(addr.port());
+    let payload = if identify_dns {
+        dns::QUERY.to_vec()
+    } else {
+        payload_for(addr.port())
+    };
     let mut attempts: u8 = 0;
     let mut local_errors = 0u32;
     let mk = |state,
@@ -183,6 +177,7 @@ pub(crate) async fn udp_probe_with_retries(ctx: &ProbeCtx, addr: SocketAddr) -> 
         rtt_ms: rtt.map(|d| d.as_secs_f64() * 1000.0),
         attempts,
         response_preview: preview,
+        service: None,
     };
     loop {
         attempts = attempts.saturating_add(1);
@@ -192,7 +187,7 @@ pub(crate) async fn udp_probe_with_retries(ctx: &ProbeCtx, addr: SocketAddr) -> 
             UdpOutcome::Response { data, rtt } => {
                 ctx.timeouts.observe(host, rtt);
                 ctx.limiter.on_success();
-                return mk(
+                let mut result = mk(
                     PortState::Open,
                     "udp-response",
                     Certainty::Confirmed,
@@ -200,6 +195,10 @@ pub(crate) async fn udp_probe_with_retries(ctx: &ProbeCtx, addr: SocketAddr) -> 
                     attempts,
                     Some(preview(&data, 80)),
                 );
+                if identify_dns {
+                    result.service = dns::identify(&data).map(Box::new);
+                }
+                return result;
             }
             UdpOutcome::Refused { rtt } => {
                 ctx.timeouts.observe(host, rtt);

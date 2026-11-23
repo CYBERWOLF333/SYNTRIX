@@ -85,6 +85,116 @@ pub struct PortResult {
     /// Raw response bytes captured during the scan (UDP), hex/escaped.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub response_preview: Option<String>,
+    /// Optional application-layer evidence, allocated only when identified.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub service: Option<Box<ServiceFingerprint>>,
+}
+
+/// Wire protocol identified by a validated response.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum ServiceProtocol {
+    Http,
+    Https,
+    Tls,
+    Ssh,
+    Ftp,
+    Smtp,
+    Redis,
+    Mysql,
+    Postgresql,
+    Smb,
+    Rdp,
+    Mongodb,
+    Ldap,
+    Dns,
+}
+
+impl std::fmt::Display for ServiceProtocol {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(match self {
+            Self::Http => "http",
+            Self::Https => "https",
+            Self::Tls => "tls",
+            Self::Ssh => "ssh",
+            Self::Ftp => "ftp",
+            Self::Smtp => "smtp",
+            Self::Redis => "redis",
+            Self::Mysql => "mysql",
+            Self::Postgresql => "postgresql",
+            Self::Smb => "smb",
+            Self::Rdp => "rdp",
+            Self::Mongodb => "mongodb",
+            Self::Ldap => "ldap",
+            Self::Dns => "dns",
+        })
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ServiceFingerprint {
+    pub protocol: ServiceProtocol,
+    /// Heuristic evidence strength from 0 to 100, not a probability.
+    pub confidence: u8,
+    pub evidence: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub banner: Option<String>,
+    /// Software version as advertised by the peer, if available.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub version: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub http: Option<HttpFingerprint>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub tls: Option<TlsFingerprint>,
+}
+
+impl ServiceFingerprint {
+    pub(crate) fn observed(
+        protocol: ServiceProtocol,
+        confidence: u8,
+        evidence: impl Into<String>,
+    ) -> Self {
+        Self {
+            protocol,
+            confidence,
+            evidence: evidence.into(),
+            banner: None,
+            version: None,
+            http: None,
+            tls: None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct HttpFingerprint {
+    pub version: String,
+    pub status_code: u16,
+    /// Bounded, allowlisted metadata. Names are lowercase; duplicate values are kept.
+    pub headers: std::collections::BTreeMap<String, Vec<String>>,
+}
+
+/// Observed TLS handshake and certificate metadata. No assertion of trust is made.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct TlsFingerprint {
+    pub version: String,
+    pub cipher_suite: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub alpn: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub certificate: Option<CertificateFingerprint>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct CertificateFingerprint {
+    pub sha256: String,
+    pub subject: String,
+    pub issuer: String,
+    pub serial: String,
+    pub not_before: DateTime<Utc>,
+    pub not_after: DateTime<Utc>,
+    pub dns_names: Vec<String>,
+    pub ip_addresses: Vec<IpAddr>,
 }
 
 /// Host liveness.

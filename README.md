@@ -16,7 +16,7 @@ listed as implemented is real, compiled, and tested; nothing is simulated.
 | 1 | Foundation: data model, profiles, scope control, audit log, CLI | ✅ done |
 | 2 | TCP connect scanning, adaptive timing, rate limiting, reports (JSON/MD/terminal) | ✅ done |
 | 3 | Host discovery (ICMP, TCP ping, ARP table), reverse DNS, UDP scanning | ✅ done |
-| 4 | Service fingerprinting (banners, TLS, HTTP, protocol probes, confidence) | planned |
+| 4 | Service fingerprinting (banners, TLS, HTTP, protocol probes, confidence) | ✅ done |
 | 5 | Enumeration modules (HTTP, DNS, SMB, SSH, databases) | planned |
 | 6 | Vulnerability detection plugins | planned |
 | 7 | CVE / KEV / Exploit-DB intelligence (SQLite, offline mode) | planned |
@@ -47,6 +47,7 @@ syntrix discover 192.168.56.0/24
 syntrix scan 192.168.56.10
 syntrix scan 192.168.56.10 --ports 1-10000
 syntrix scan 192.168.56.10 --udp --udp-ports 53,123,161
+syntrix scan 192.168.56.10 --fingerprint -p 22,80,443,5432
 syntrix scan 192.168.56.0/24 --profile safe -o report.json -o report.md
 ```
 
@@ -56,7 +57,7 @@ Loopback works without a scope file: `syntrix scan 127.0.0.1 -p 1-1024`.
 
 | Command | Purpose |
 |---|---|
-| `scan <targets>` | Host discovery, then TCP (and optionally UDP) port scan |
+| `scan <targets>` | Host discovery, port scan (TCP and optional UDP), optional service fingerprinting |
 | `discover <targets>` | Host discovery only |
 | `scope init/show/check` | Create, display and dry-run the engagement scope |
 
@@ -68,7 +69,36 @@ Ports: `22,80,443`, `1-1024`, `8000-`, `top100`, `common` (~300 ports),
 
 Key options: `--profile safe|balanced|aggressive`, `--rate`, `--concurrency`,
 `--timeout-ms`, `--retries`, `--skip-discovery` (`--Pn`), `--show-closed`,
-`--no-dns`, `-o FILE.json|FILE.md`, `--json`, `-q`.
+`--fingerprint`, `--no-dns`, `-o FILE.json|FILE.md`, `--json`, `-q`.
+
+## Service fingerprinting
+
+Add `--fingerprint` to identify services on open ports. Without it, the scan
+sends no fingerprint probes. Port numbers only choose probes; if none gets a
+recognizable reply, the port stays open and its service is left unknown.
+
+- On TCP, banner detection covers SSH, FTP, SMTP, and MySQL. Open ports also
+  have HTTP/1.x, TLS, and Redis fallbacks. On common service ports the stage
+  prefers the relevant protocol, including PostgreSQL, SMB2/3, RDP, MongoDB,
+  LDAP, and DNS. TCP ports 9100–9107 are passive-only by default to avoid
+  sending data to raw printing services.
+- Use repeatable `--fingerprint-hint PORT:PROTOCOL` to prioritize a probe on a
+  nonstandard **selected** port. For example:
+  `syntrix scan 127.0.0.1 -p 15432 --fingerprint --fingerprint-hint 15432:postgresql`.
+  UDP DNS uses the port scan's response to a non-recursive query on port 53
+  or on a selected UDP port with a `dns` hint. `--no-dns` disables reverse
+  lookups; it does not disable DNS service fingerprinting.
+- HTTP identification uses `HEAD /` and keeps selected response headers such
+  as `Server` and `Content-Type`, not bodies or cookies. Redirects are never
+  followed. TLS reports the negotiated version and cipher, ALPN, and leaf
+  certificate details (including SHA-256 and SANs) when available. It observes
+  self-signed certificates too; it does **not** establish certificate trust.
+  A TLS handshake without a valid HTTP reply is reported as `tls`, not `https`.
+
+JSON includes the `service` object with evidence and a confidence score from
+0–100; terminal and Markdown reports show a summary. A strong framed reply
+scores higher than an explicit banner or PostgreSQL's one-byte SSL negotiation
+reply. Scores are not probabilities, and advertised versions are not verified.
 
 ## Accuracy model
 
@@ -119,7 +149,8 @@ lines to `~/.local/share/syntrix/audit.log` (override with `--audit-log`).
 ## Testing
 
 ```bash
-cargo test                                   # unit + integration tests
+cargo test                                  # includes localhost protocol fixtures
 python3 lab/lab_services.py --base 20000 &   # local lab services (127.0.0.1 only)
 syntrix scan 127.0.0.1 -p 20000-20100 -U --udp-ports 20050-20062 --show-closed
+syntrix scan 127.0.0.1 --fingerprint -p 20021,20022,20025,20033,20079,20080
 ```

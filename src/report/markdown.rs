@@ -1,6 +1,6 @@
 //! Markdown report.
 
-use super::{host_label, not_shown};
+use super::{host_label, not_shown, service_label};
 use crate::model::{CheckStatus, ScanReport};
 use std::fmt::Write;
 
@@ -80,6 +80,24 @@ pub fn render(r: &ScanReport) -> String {
                 );
             }
         }
+        if h.ports.iter().any(|p| p.service.is_some()) {
+            let _ = writeln!(
+                o,
+                "\n| Service endpoint | Identification | Evidence |\n|---|---|---|"
+            );
+            for p in &h.ports {
+                if let Some(service) = &p.service {
+                    let _ = writeln!(
+                        o,
+                        "| {}/{} | {} | {} |",
+                        p.port,
+                        p.transport,
+                        service_cell(&service_label(service)),
+                        service_cell(&service.evidence)
+                    );
+                }
+            }
+        }
         if let Some(ns) = not_shown(h) {
             let _ = writeln!(o, "\nNot shown: {}", ns.replace('|', "\\|"));
         }
@@ -112,4 +130,20 @@ pub fn render(r: &ScanReport) -> String {
 
 fn esc(s: &str) -> String {
     s.replace('|', "\\|").replace('\n', " ")
+}
+
+fn service_cell(s: &str) -> String {
+    // Peer-controlled banners, headers and certificate names are literal text,
+    // never Markdown, HTML, images, or table delimiters.
+    let mut cell = String::new();
+    for c in s.chars() {
+        match c {
+            '<' | '>' | '&' | '|' | '`' | '[' | ']' | '!' | '\\' | '*' | '_' | '~' => {
+                let _ = write!(cell, "&#{};", c as u32);
+            }
+            c if c.is_control() => cell.push(' '),
+            _ => cell.push(c),
+        }
+    }
+    cell
 }

@@ -1,6 +1,7 @@
 //! Command-line interface definitions.
 
 use crate::config::Profile;
+use crate::fingerprint::ProbeHint;
 use crate::net::targets::AddressFamily;
 use clap::{Args, Parser, Subcommand, ValueEnum};
 use std::path::PathBuf;
@@ -102,6 +103,18 @@ pub struct ScanArgs {
     /// Skip host discovery and port-scan every target (like nmap -Pn).
     #[arg(long, visible_alias = "Pn")]
     pub skip_discovery: bool,
+
+    /// Identify services on open ports with read-only protocol probes.
+    #[arg(long)]
+    pub fingerprint: bool,
+
+    /// Prefer a protocol probe on a selected port, e.g. 15432:postgresql (repeatable).
+    #[arg(
+        long = "fingerprint-hint",
+        value_name = "PORT:PROTOCOL",
+        requires = "fingerprint"
+    )]
+    pub fingerprint_hints: Vec<ProbeHint>,
 
     /// Include closed, filtered and open|filtered ports in detailed output.
     #[arg(long)]

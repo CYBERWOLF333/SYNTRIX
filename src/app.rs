@@ -3,6 +3,7 @@
 use crate::audit::AuditLog;
 use crate::cli::{Cli, Command, CommonRunArgs, DiscoverArgs, ScanArgs, ScopeCommand, TargetArgs};
 use crate::config::Profile;
+use crate::fingerprint::FingerprintOptions;
 use crate::net::targets::{Target, expand_targets};
 use crate::pipeline::{ScanOptions, run_scan};
 use crate::report;
@@ -75,6 +76,10 @@ async fn scan(ctx: &Context, args: ScanArgs) -> Result<ExitCode> {
         (None, true) => parse_ports("common-udp")?,
         (None, false) => Vec::new(),
     };
+    let fingerprint = args
+        .fingerprint
+        .then(|| FingerprintOptions::new(&args.fingerprint_hints, &tcp_ports, &udp_ports))
+        .transpose()?;
     let tuning = args.profile.tuning().apply_overrides(
         args.concurrency,
         args.timeout_ms,
@@ -103,6 +108,7 @@ async fn scan(ctx: &Context, args: ScanArgs) -> Result<ExitCode> {
         target_specs: args.target.targets.clone(),
         tcp_ports,
         udp_ports,
+        fingerprint,
         profile: args.profile,
         tuning,
         discovery: !args.skip_discovery,
@@ -143,6 +149,7 @@ async fn discover(ctx: &Context, args: DiscoverArgs) -> Result<ExitCode> {
         target_specs: args.target.targets.clone(),
         tcp_ports: Vec::new(),
         udp_ports: Vec::new(),
+        fingerprint: None,
         profile: args.profile,
         tuning,
         discovery: true,
