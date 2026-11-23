@@ -3,6 +3,7 @@
 
 use crate::app::Context;
 use crate::config::{Profile, Tuning};
+use crate::discovery;
 use crate::model::{CheckRecord, CheckStatus, DiscoveryEvidence, HostResult, HostStatus, PortResult, PortState, ScanReport};
 use crate::net::targets::Target;
 use crate::scan::{ResultSink, ScanEngine};
@@ -12,15 +13,19 @@ use serde_json::json;
 use std::collections::BTreeMap;
 use std::net::IpAddr;
 use std::sync::Arc;
-use std::time::Instant;
+use std::time::{Duration, Instant};
 use tokio_util::sync::CancellationToken;
 
 pub struct ScanOptions {
     pub targets: Vec<Target>,
     pub target_specs: Vec<String>,
     pub tcp_ports: Vec<u16>,
+    pub udp_ports: Vec<u16>,
     pub profile: Profile,
     pub tuning: Tuning,
+    /// Run host discovery and only port-scan hosts that answered.
+    pub discovery: bool,
+    pub reverse_dns: bool,
     pub show_closed: bool,
     pub quiet: bool,
 }
@@ -35,12 +40,13 @@ pub async fn run_scan(ctx: &Context, opts: ScanOptions, cancel: CancellationToke
     );
     let mut hosts: BTreeMap<IpAddr, HostResult> =
         opts.targets.iter().map(|t| (t.ip, HostResult::new(t.ip, t.hostnames.clone()))).collect();
-    let ips: Vec<IpAddr> = hosts.keys().copied().collect();
+    let all_ips: Vec<IpAddr> = hosts.keys().copied().collect();
 
     ctx.audit.event(
         "scan_start",
         json!({
-            "report_id": report.id, "hosts": ips.len(), "tcp_ports": opts.tcp_ports.len(),
+            "report_id": report.id, "hosts": all_ips.len(), "tcp_ports": opts.tcp_ports.len(),
+            "udp_ports": opts.udp_ports.len(), "discovery": opts.discovery,
             "profile": opts.profile.name(), "rate_per_sec": opts.tuning.rate_per_sec,
             "max_concurrency": opts.tuning.max_concurrency,
         }),
@@ -49,52 +55,122 @@ pub async fn run_scan(ctx: &Context, opts: ScanOptions, cancel: CancellationToke
         "scope",
         "authorization",
         CheckStatus::Performed,
-        format!("{} target address(es) authorized under '{}'", ips.len(), ctx.scope.engagement),
+        format!("{} target address(es) authorized under '{}'", all_ips.len(), ctx.scope.engagement),
     ));
 
     let engine = ScanEngine::new(opts.tuning.clone(), cancel.clone());
 
-    // ---- TCP port scan -------------------------------------------------
-    if !opts.tcp_ports.is_empty() && !cancel.is_cancelled() {
-        let total = (ips.len() * opts.tcp_ports.len()) as u64;
-        let pb = progress_bar(total, opts.quiet, "tcp");
-        let pb2 = pb.clone();
-        let sink: ResultSink = Arc::new(move |ip: IpAddr, r: &PortResult| {
-            pb2.inc(1);
-            if r.state == PortState::Open {
-                pb2.println(format!("  open  {ip}:{}/tcp", r.port));
+    // ---- 1. Host discovery -------------------------------------------------
+    let scan_ips: Vec<IpAddr> = if opts.discovery {
+        let spinner = spinner(opts.quiet, &format!("discovering {} host(s)", all_ips.len()));
+        let d = discovery::discover(&engine, &all_ips).await;
+        spinner.finish_and_clear();
+        for (ip, ev) in d.evidence {
+            if let Some(h) = hosts.get_mut(&ip) {
+                h.discovery.extend(ev);
             }
-        });
-        let results = engine.tcp_scan(&ips, &opts.tcp_ports, sink).await;
+        }
+        for (ip, mac) in d.macs {
+            if let Some(h) = hosts.get_mut(&ip) {
+                h.mac_address = Some(mac);
+            }
+        }
+        report.checks.extend(d.checks);
+        let mut up = Vec::new();
+        for h in hosts.values_mut() {
+            if h.discovery.is_empty() {
+                h.status = HostStatus::NoResponse;
+            } else {
+                h.status = HostStatus::Up;
+                up.push(h.ip);
+                if !opts.quiet {
+                    eprintln!("  up    {}", h.ip);
+                }
+            }
+        }
+        let skipped = all_ips.len() - up.len();
+        if skipped > 0 && (!opts.tcp_ports.is_empty() || !opts.udp_ports.is_empty()) {
+            report.record(CheckRecord::new(
+                "port-scan",
+                "host-selection",
+                CheckStatus::Skipped,
+                format!("{skipped} host(s) gave no discovery response and were not port-scanned (use --skip-discovery to scan them anyway)"),
+            ));
+        }
+        up
+    } else {
+        report.record(CheckRecord::new("discovery", "host-discovery", CheckStatus::Skipped, "disabled by --skip-discovery; all targets port-scanned"));
+        all_ips.clone()
+    };
+
+    // ---- 2. TCP port scan ----------------------------------------------------
+    if opts.tcp_ports.is_empty() {
+        report.record(CheckRecord::new("port-scan", "tcp-connect", CheckStatus::Skipped, "no TCP ports selected"));
+    } else if scan_ips.is_empty() || cancel.is_cancelled() {
+        report.record(CheckRecord::new("port-scan", "tcp-connect", CheckStatus::Skipped, "no live hosts to scan or scan cancelled"));
+    } else {
+        let total = (scan_ips.len() * opts.tcp_ports.len()) as u64;
+        let pb = progress_bar(total, opts.quiet, "tcp");
+        let results = engine.tcp_scan(&scan_ips, &opts.tcp_ports, live_sink(&pb, "tcp")).await;
         pb.finish_and_clear();
         let n = results.len();
         merge_results(&mut hosts, results, opts.show_closed);
-        let status = if cancel.is_cancelled() { CheckStatus::Failed } else { CheckStatus::Performed };
         report.record(CheckRecord::new(
             "port-scan",
             "tcp-connect",
-            status,
-            format!(
-                "{n}/{total} probes completed; {} ports per host; initial timeout {:?}",
-                opts.tcp_ports.len(),
-                opts.tuning.initial_timeout
-            ),
+            if cancel.is_cancelled() { CheckStatus::Failed } else { CheckStatus::Performed },
+            format!("{n}/{total} probes completed; {} port(s) per host on {} host(s)", opts.tcp_ports.len(), scan_ips.len()),
         ));
-    } else {
-        report.record(CheckRecord::new("port-scan", "tcp-connect", CheckStatus::Skipped, "no TCP ports selected"));
     }
 
-    // ---- Host status derived from port responses -------------------------
+    // ---- 3. UDP port scan ----------------------------------------------------
+    if opts.udp_ports.is_empty() {
+        report.record(CheckRecord::new("port-scan", "udp", CheckStatus::Skipped, "UDP scanning not requested (--udp)"));
+    } else if scan_ips.is_empty() || cancel.is_cancelled() {
+        report.record(CheckRecord::new("port-scan", "udp", CheckStatus::Skipped, "no live hosts to scan or scan cancelled"));
+    } else {
+        let total = (scan_ips.len() * opts.udp_ports.len()) as u64;
+        let pb = progress_bar(total, opts.quiet, "udp");
+        let results = engine.udp_scan(&scan_ips, &opts.udp_ports, live_sink(&pb, "udp")).await;
+        pb.finish_and_clear();
+        let n = results.len();
+        merge_results(&mut hosts, results, opts.show_closed);
+        report.record(CheckRecord::new(
+            "port-scan",
+            "udp",
+            if cancel.is_cancelled() { CheckStatus::Failed } else { CheckStatus::Performed },
+            format!("{n}/{total} probes completed; protocol payloads for known services; silence reported as open|filtered"),
+        ));
+    }
+
+    // ---- 4. Host status from port responses ---------------------------------
     for h in hosts.values_mut() {
         let responsive = h.port_counts.open + h.port_counts.closed;
         if responsive > 0 {
             h.status = HostStatus::Up;
-            h.discovery.push(DiscoveryEvidence {
-                method: "port-scan".into(),
-                detail: format!("{responsive} port(s) answered (open or closed)"),
-                rtt_ms: None,
-            });
+            if h.discovery.iter().all(|d| d.method != "port-scan") {
+                h.discovery.push(DiscoveryEvidence {
+                    method: "port-scan".into(),
+                    detail: format!("{responsive} port(s) answered (open or closed)"),
+                    rtt_ms: None,
+                });
+            }
         }
+    }
+
+    // ---- 5. Reverse DNS ------------------------------------------------------
+    if opts.reverse_dns && !cancel.is_cancelled() {
+        let lookup: Vec<IpAddr> = hosts.values().filter(|h| h.status != HostStatus::NoResponse).map(|h| h.ip).collect();
+        let names = discovery::reverse_dns(&lookup, Duration::from_secs(3)).await;
+        let n = names.len();
+        for (ip, name) in names {
+            if let Some(h) = hosts.get_mut(&ip) {
+                h.reverse_dns = Some(name);
+            }
+        }
+        report.record(CheckRecord::new("discovery", "reverse-dns", CheckStatus::Performed, format!("{} lookup(s), {n} PTR name(s) found", lookup.len())));
+    } else {
+        report.record(CheckRecord::new("discovery", "reverse-dns", CheckStatus::Skipped, "disabled (--no-dns) or scan cancelled"));
     }
 
     report.hosts = hosts.into_values().collect();
@@ -108,18 +184,28 @@ pub async fn run_scan(ctx: &Context, opts: ScanOptions, cancel: CancellationToke
         "scan_finish",
         json!({
             "report_id": report.id, "completed": report.completed, "probes": report.stats.probes_sent,
-            "open_ports": report.stats.ports_open, "duration_secs": report.stats.duration_secs,
+            "hosts_up": report.stats.hosts_up, "open_ports": report.stats.ports_open,
+            "duration_secs": report.stats.duration_secs,
         }),
     );
     report
+}
+
+fn live_sink(pb: &ProgressBar, proto: &'static str) -> ResultSink {
+    let pb = pb.clone();
+    Arc::new(move |ip: IpAddr, r: &PortResult| {
+        pb.inc(1);
+        if r.state == PortState::Open {
+            pb.println(format!("  open  {ip}:{}/{proto}", r.port));
+        }
+    })
 }
 
 fn merge_results(hosts: &mut BTreeMap<IpAddr, HostResult>, results: Vec<(IpAddr, PortResult)>, show_closed: bool) {
     for (ip, r) in results {
         if let Some(h) = hosts.get_mut(&ip) {
             h.port_counts.add(r.state);
-            let keep = matches!(r.state, PortState::Open | PortState::OpenFiltered) || show_closed;
-            if keep {
+            if r.state == PortState::Open || show_closed {
                 h.ports.push(r);
             }
         }
@@ -137,5 +223,12 @@ fn progress_bar(total: u64, quiet: bool, label: &str) -> ProgressBar {
             .progress_chars("=> "),
     );
     pb.set_prefix(label.to_string());
+    pb
+}
+
+fn spinner(quiet: bool, msg: &str) -> ProgressBar {
+    let pb = if quiet { ProgressBar::hidden() } else { ProgressBar::new_spinner() };
+    pb.set_message(msg.to_string());
+    pb.enable_steady_tick(Duration::from_millis(120));
     pb
 }

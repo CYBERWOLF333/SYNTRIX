@@ -116,6 +116,23 @@ def mysql(conn):
     recv_some(conn)
 
 
+def udp_responder(port):
+    """Replies to every datagram (ground truth: open)."""
+    s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    s.bind(("127.0.0.1", port))
+    while True:
+        data, peer = s.recvfrom(4096)
+        s.sendto(b"LAB-UDP-REPLY " + data[:16], peer)
+
+
+def udp_silent(port):
+    """Bound but never replies (ground truth: open, observable only as open|filtered)."""
+    s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    s.bind(("127.0.0.1", port))
+    while True:
+        s.recvfrom(4096)
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--base", type=int, default=20000)
@@ -123,7 +140,10 @@ def main():
     services = {21: ftp, 22: ssh, 25: smtp, 80: http, 79: redis, 33: mysql}
     for off, h in services.items():
         threading.Thread(target=serve, args=(a.base + off, h), daemon=True).start()
-    print("lab services on 127.0.0.1:", ", ".join(f"{a.base + o}={h.__name__}" for o, h in services.items()), flush=True)
+    threading.Thread(target=udp_responder, args=(a.base + 53,), daemon=True).start()
+    threading.Thread(target=udp_silent, args=(a.base + 61,), daemon=True).start()
+    print("lab services on 127.0.0.1:", ", ".join(f"{a.base + o}={h.__name__}" for o, h in services.items()),
+          f"| udp {a.base + 53}=responder {a.base + 61}=silent", flush=True)
     threading.Event().wait()
 
 

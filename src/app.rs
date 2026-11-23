@@ -1,7 +1,7 @@
 //! Command dispatch.
 
 use crate::audit::AuditLog;
-use crate::cli::{Cli, Command, ScanArgs, ScopeCommand, TargetArgs};
+use crate::cli::{Cli, Command, CommonRunArgs, DiscoverArgs, ScanArgs, ScopeCommand, TargetArgs};
 use crate::config::Profile;
 use crate::net::targets::{Target, expand_targets};
 use crate::pipeline::{ScanOptions, run_scan};
@@ -49,16 +49,22 @@ pub async fn run(cli: Cli) -> Result<ExitCode> {
         }
         Command::Scope(ScopeCommand::Check(args)) => scope_check(&ctx, &args).await,
         Command::Scan(args) => scan(&ctx, args).await,
+        Command::Discover(args) => discover(&ctx, args).await,
     }
 }
 
 async fn scan(ctx: &Context, args: ScanArgs) -> Result<ExitCode> {
-    report::validate_output_paths(&args.outputs)?;
+    report::validate_output_paths(&args.common.outputs)?;
     let port_spec = args.ports.clone().unwrap_or_else(|| match args.profile {
         Profile::Safe => "top100".into(),
         _ => "common".into(),
     });
     let tcp_ports = parse_ports(&port_spec)?;
+    let udp_ports = match (&args.udp_ports, args.udp) {
+        (Some(spec), _) => parse_ports(spec)?,
+        (None, true) => parse_ports("common-udp")?,
+        (None, false) => Vec::new(),
+    };
     let tuning = args.profile.tuning().apply_overrides(
         args.concurrency,
         args.timeout_ms,
@@ -67,8 +73,77 @@ async fn scan(ctx: &Context, args: ScanArgs) -> Result<ExitCode> {
         ctx.scope.limits.max_rate,
         ctx.scope.limits.max_concurrency,
     );
-
     let (targets, rejected) = authorized_targets(ctx, &args.target).await?;
+    require_targets(ctx, &targets, rejected)?;
+    if !args.common.quiet {
+        eprintln!(
+            "SYNTRIX: {} host(s) | {} TCP + {} UDP port(s) | discovery {} | profile {} | {} probes/s max | scope '{}'{}",
+            targets.len(),
+            tcp_ports.len(),
+            udp_ports.len(),
+            if args.skip_discovery { "off" } else { "on" },
+            args.profile.name(),
+            tuning.rate_per_sec,
+            ctx.scope.engagement,
+            rejected_note(rejected)
+        );
+    }
+    let opts = ScanOptions {
+        targets,
+        target_specs: args.target.targets.clone(),
+        tcp_ports,
+        udp_ports,
+        profile: args.profile,
+        tuning,
+        discovery: !args.skip_discovery,
+        reverse_dns: !args.common.no_dns,
+        show_closed: args.show_closed,
+        quiet: args.common.quiet,
+    };
+    execute(ctx, opts, &args.common).await
+}
+
+async fn discover(ctx: &Context, args: DiscoverArgs) -> Result<ExitCode> {
+    report::validate_output_paths(&args.common.outputs)?;
+    let mut tuning = args.profile.tuning().apply_overrides(
+        None,
+        None,
+        args.rate,
+        None,
+        ctx.scope.limits.max_rate,
+        ctx.scope.limits.max_concurrency,
+    );
+    if let Some(ms) = args.timeout_ms {
+        tuning.host_discovery_timeout = std::time::Duration::from_millis(ms.max(1));
+    }
+    let (targets, rejected) = authorized_targets(ctx, &args.target).await?;
+    require_targets(ctx, &targets, rejected)?;
+    if !args.common.quiet {
+        eprintln!(
+            "SYNTRIX: host discovery on {} address(es) | profile {} | {} probes/s max | scope '{}'{}",
+            targets.len(),
+            args.profile.name(),
+            tuning.rate_per_sec,
+            ctx.scope.engagement,
+            rejected_note(rejected)
+        );
+    }
+    let opts = ScanOptions {
+        targets,
+        target_specs: args.target.targets.clone(),
+        tcp_ports: Vec::new(),
+        udp_ports: Vec::new(),
+        profile: args.profile,
+        tuning,
+        discovery: true,
+        reverse_dns: !args.common.no_dns,
+        show_closed: false,
+        quiet: args.common.quiet,
+    };
+    execute(ctx, opts, &args.common).await
+}
+
+fn require_targets(ctx: &Context, targets: &[Target], rejected: usize) -> Result<()> {
     if targets.is_empty() {
         bail!(
             "no targets are within the authorized scope '{}' ({rejected} rejected). \
@@ -76,22 +151,19 @@ async fn scan(ctx: &Context, args: ScanArgs) -> Result<ExitCode> {
             ctx.scope.engagement
         );
     }
-    if !args.quiet {
-        eprintln!(
-            "SYNTRIX: scanning {} host(s) x {} TCP port(s) | profile {} | {} probes/s max | scope '{}'{}",
-            targets.len(),
-            tcp_ports.len(),
-            args.profile.name(),
-            tuning.rate_per_sec,
-            ctx.scope.engagement,
-            if rejected > 0 { format!(" | {rejected} out-of-scope target(s) skipped") } else { String::new() }
-        );
-    }
+    Ok(())
+}
 
+fn rejected_note(rejected: usize) -> String {
+    if rejected > 0 { format!(" | {rejected} out-of-scope target(s) skipped") } else { String::new() }
+}
+
+/// Run the pipeline with Ctrl-C handling, then emit reports.
+async fn execute(ctx: &Context, opts: ScanOptions, common: &CommonRunArgs) -> Result<ExitCode> {
     let cancel = CancellationToken::new();
     let c2 = cancel.clone();
-    let quiet = args.quiet;
-    tokio::spawn(async move {
+    let quiet = common.quiet;
+    let signal_task = tokio::spawn(async move {
         if tokio::signal::ctrl_c().await.is_ok() {
             if !quiet {
                 eprintln!("\nInterrupt received: finishing in-flight probes and writing partial results...");
@@ -99,26 +171,17 @@ async fn scan(ctx: &Context, args: ScanArgs) -> Result<ExitCode> {
             c2.cancel();
         }
     });
-
-    let opts = ScanOptions {
-        targets,
-        target_specs: args.target.targets.clone(),
-        tcp_ports,
-        profile: args.profile,
-        tuning,
-        show_closed: args.show_closed,
-        quiet: args.quiet,
-    };
     let rep = run_scan(ctx, opts, cancel).await;
+    signal_task.abort();
 
-    report::write_outputs(&rep, &args.outputs)?;
-    if args.json {
+    report::write_outputs(&rep, &common.outputs)?;
+    if common.json {
         println!("{}", report::to_json(&rep)?);
     } else {
         print!("{}", report::terminal::render(&rep));
     }
-    for p in &args.outputs {
-        if !args.quiet {
+    if !common.quiet {
+        for p in &common.outputs {
             eprintln!("Report written: {}", p.display());
         }
     }

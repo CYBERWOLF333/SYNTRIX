@@ -45,11 +45,10 @@ fn ext(p: &Path) -> Option<String> {
 pub(crate) fn host_label(h: &crate::model::HostResult) -> String {
     let mut s = h.ip.to_string();
     let mut names: Vec<&str> = h.hostnames.iter().map(String::as_str).collect();
-    if let Some(r) = &h.reverse_dns {
-        if !names.contains(&r.as_str()) {
+    if let Some(r) = &h.reverse_dns
+        && !names.contains(&r.as_str()) {
             names.push(r);
         }
-    }
     if !names.is_empty() {
         s += &format!(" ({})", names.join(", "));
     }

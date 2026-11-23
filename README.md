@@ -1,0 +1,125 @@
+# SYNTRIX
+
+Modular network reconnaissance and security assessment framework written in Rust.
+
+> **Authorized use only.** SYNTRIX enforces an engagement scope: without a
+> scope file it will only probe loopback addresses. Only scan systems you own
+> or have written permission to test.
+
+## Status
+
+SYNTRIX is being built in phases (see `docs/ARCHITECTURE.md`). Every feature
+listed as implemented is real, compiled, and tested; nothing is simulated.
+
+| Phase | Area | Status |
+|---|---|---|
+| 1 | Foundation: data model, profiles, scope control, audit log, CLI | ✅ done |
+| 2 | TCP connect scanning, adaptive timing, rate limiting, reports (JSON/MD/terminal) | ✅ done |
+| 3 | Host discovery (ICMP, TCP ping, ARP table), reverse DNS, UDP scanning | ✅ done |
+| 4 | Service fingerprinting (banners, TLS, HTTP, protocol probes, confidence) | planned |
+| 5 | Enumeration modules (HTTP, DNS, SMB, SSH, databases) | planned |
+| 6 | Vulnerability detection plugins | planned |
+| 7 | CVE / KEV / Exploit-DB intelligence (SQLite, offline mode) | planned |
+| 8 | Risk prioritization | planned |
+| 9 | Authorized read-only post-access audit module | planned |
+| 10 | Ratatui dashboard, HTML/CSV reports, resumable state, release | planned |
+
+## Building
+
+Requires Rust (stable) and a C toolchain (for the `ring` crypto crate):
+
+```bash
+sudo apt install build-essential   # Debian/Ubuntu
+cargo build --release
+./target/release/syntrix --help
+```
+
+## Quick start
+
+```bash
+# 1. Define the engagement (who authorized it, what is in scope, rate caps).
+syntrix scope init                 # writes syntrix-scope.toml; edit it
+syntrix scope show
+syntrix scope check 192.168.56.0/24   # dry run: which targets are allowed?
+
+# 2. Discover and scan.
+syntrix discover 192.168.56.0/24
+syntrix scan 192.168.56.10
+syntrix scan 192.168.56.10 --ports 1-10000
+syntrix scan 192.168.56.10 --udp --udp-ports 53,123,161
+syntrix scan 192.168.56.0/24 --profile safe -o report.json -o report.md
+```
+
+Loopback works without a scope file: `syntrix scan 127.0.0.1 -p 1-1024`.
+
+## Commands
+
+| Command | Purpose |
+|---|---|
+| `scan <targets>` | Host discovery, then TCP (and optionally UDP) port scan |
+| `discover <targets>` | Host discovery only |
+| `scope init/show/check` | Create, display and dry-run the engagement scope |
+
+Targets: `10.0.0.5`, `10.0.0.0/24`, `10.0.0.10-50`, `10.0.0.10-10.0.1.20`,
+`host.example`, `2001:db8::1`, comma-separated lists.
+
+Ports: `22,80,443`, `1-1024`, `8000-`, `top100`, `common` (~300 ports),
+`common-udp`, `all`.
+
+Key options: `--profile safe|balanced|aggressive`, `--rate`, `--concurrency`,
+`--timeout-ms`, `--retries`, `--skip-discovery` (`--Pn`), `--show-closed`,
+`--no-dns`, `-o FILE.json|FILE.md`, `--json`, `-q`.
+
+## Accuracy model
+
+Every observation carries a certainty level: `Confirmed`, `Inferred` or `Uncertain`.
+
+| Observation | Result | Certainty |
+|---|---|---|
+| TCP handshake completed | open | Confirmed |
+| TCP RST | closed | Confirmed |
+| ICMP unreachable | filtered | Inferred |
+| No answer after retries | filtered | Uncertain |
+| UDP response | open | Confirmed |
+| ICMP port unreachable (UDP) | closed | Confirmed |
+| UDP silence | open\|filtered | Uncertain |
+
+Hosts with no discovery response are reported as `no_response`, never "down".
+Every report includes a timeline listing each check as performed, skipped or failed, with the reason.
+
+## Profiles
+
+| | safe | balanced | aggressive |
+|---|---|---|---|
+| Max concurrency | 64 | 512 | 2048 |
+| Rate (probes/s) | 200 | 2000 | 10000 |
+| Initial timeout | 1500 ms | 1000 ms | 600 ms |
+| TCP retries | 1 | 1 | 0 |
+| Connection close | graceful FIN | RST | RST |
+| Default ports | top100 | common | common |
+
+Timeouts adapt per host using RFC 6298 RTT estimation. Concurrency adapts using
+AIMD: it grows on responses and shrinks on packet loss or local resource errors.
+Scope-file limits always override CLI options.
+
+## Privileges
+
+No root is required:
+- TCP scanning uses `connect()`.
+- ICMP uses unprivileged ping sockets (`net.ipv4.ping_group_range`).
+- ARP evidence comes from the kernel neighbor table.
+
+When a method is unavailable, it is recorded as skipped in the report.
+
+## Audit log
+
+Every invocation, rejected target, scan start and scan finish is appended as JSON
+lines to `~/.local/share/syntrix/audit.log` (override with `--audit-log`).
+
+## Testing
+
+```bash
+cargo test                                   # unit + integration tests
+python3 lab/lab_services.py --base 20000 &   # local lab services (127.0.0.1 only)
+syntrix scan 127.0.0.1 -p 20000-20100 -U --udp-ports 20050-20062 --show-closed
+```

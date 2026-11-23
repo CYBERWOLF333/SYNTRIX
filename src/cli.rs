@@ -47,8 +47,11 @@ pub enum LogFormat {
 #[derive(Debug, Subcommand)]
 pub enum Command {
     /// Scan targets for open ports.
-    #[command(after_help = "EXAMPLES:\n  syntrix scan 127.0.0.1\n  syntrix scan 192.168.56.10 --ports 1-10000\n  syntrix scan 192.168.56.0/24 --profile safe -o report.json -o report.md")]
+    #[command(after_help = "EXAMPLES:\n  syntrix scan 127.0.0.1\n  syntrix scan 192.168.56.10 --ports 1-10000\n  syntrix scan 192.168.56.10 --udp --udp-ports 53,123,161\n  syntrix scan 192.168.56.0/24 --profile safe -o report.json -o report.md")]
     Scan(ScanArgs),
+    /// Discover live hosts (ICMP echo, TCP ping, ARP neighbour table) without port scanning.
+    #[command(after_help = "EXAMPLES:\n  syntrix discover 192.168.56.0/24\n  syntrix discover 192.168.56.0/24 --profile safe -o hosts.json")]
+    Discover(DiscoverArgs),
     /// Manage and validate the engagement scope.
     #[command(subcommand)]
     Scope(ScopeCommand),
@@ -84,9 +87,32 @@ pub struct ScanArgs {
     #[arg(long, value_name = "N")]
     pub retries: Option<u8>,
 
-    /// Include closed and filtered ports in detailed output.
+    /// Also scan UDP (default UDP ports: `common-udp`).
+    #[arg(short = 'U', long)]
+    pub udp: bool,
+
+    /// UDP ports to scan (implies --udp), e.g. `53,123,161` or `common-udp`.
+    #[arg(long, value_name = "SPEC")]
+    pub udp_ports: Option<String>,
+
+    /// Skip host discovery and port-scan every target (like nmap -Pn).
+    #[arg(long, visible_alias = "Pn")]
+    pub skip_discovery: bool,
+
+    /// Include closed, filtered and open|filtered ports in detailed output.
     #[arg(long)]
     pub show_closed: bool,
+
+    #[command(flatten)]
+    pub common: CommonRunArgs,
+}
+
+/// Options shared by every probing command.
+#[derive(Debug, Args)]
+pub struct CommonRunArgs {
+    /// Skip reverse-DNS lookups.
+    #[arg(long)]
+    pub no_dns: bool,
 
     /// Write report to FILE; format from extension (.json, .md). Repeatable.
     #[arg(short = 'o', long = "output", value_name = "FILE")]
@@ -99,6 +125,27 @@ pub struct ScanArgs {
     /// No progress bar or live output.
     #[arg(short, long)]
     pub quiet: bool,
+}
+
+#[derive(Debug, Args)]
+pub struct DiscoverArgs {
+    #[command(flatten)]
+    pub target: TargetArgs,
+
+    /// Timing/concurrency profile.
+    #[arg(long, value_enum, default_value_t = Profile::Balanced)]
+    pub profile: Profile,
+
+    /// Maximum probes per second (capped by the scope file).
+    #[arg(long, value_name = "PPS")]
+    pub rate: Option<u32>,
+
+    /// Discovery timeout per probe in milliseconds.
+    #[arg(long, value_name = "MS")]
+    pub timeout_ms: Option<u64>,
+
+    #[command(flatten)]
+    pub common: CommonRunArgs,
 }
 
 #[derive(Debug, Subcommand)]

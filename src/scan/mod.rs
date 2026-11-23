@@ -3,6 +3,7 @@
 pub mod adaptive;
 pub mod ports;
 pub mod tcp;
+pub mod udp;
 
 use crate::config::Tuning;
 use crate::model::{Certainty, PortResult, PortState, Transport};
@@ -47,10 +48,38 @@ impl ScanEngine {
         }
     }
 
-    /// TCP connect scan of every (host, port) pair. Ports are iterated in the
-    /// outer loop so load is spread across hosts. Returns results for every
+    /// TCP connect scan of every (host, port) pair. Returns results for every
     /// probe that completed; on cancellation the list is partial.
     pub async fn tcp_scan(&self, hosts: &[IpAddr], ports: &[u16], sink: ResultSink) -> Vec<(IpAddr, PortResult)> {
+        self.fan_out(hosts, ports, sink, |ctx, addr| async move { tcp_probe_with_retries(&ctx, addr).await })
+            .await
+    }
+
+    /// UDP scan of every (host, port) pair with protocol-aware payloads.
+    pub async fn udp_scan(&self, hosts: &[IpAddr], ports: &[u16], sink: ResultSink) -> Vec<(IpAddr, PortResult)> {
+        self.fan_out(hosts, ports, sink, |ctx, addr| async move { udp::udp_probe_with_retries(&ctx, addr).await })
+            .await
+    }
+
+    fn probe_ctx(&self) -> ProbeCtx {
+        ProbeCtx {
+            limiter: self.limiter.clone(),
+            rate: self.rate.clone(),
+            timeouts: self.timeouts.clone(),
+            probes: self.probes_sent.clone(),
+            retries: self.tuning.retries,
+            udp_retries: self.tuning.udp_retries,
+            graceful: self.tuning.graceful_close,
+        }
+    }
+
+    /// Bounded, rate-limited, cancellable fan-out over (host, port) pairs.
+    /// Ports are iterated in the outer loop so load is spread across hosts.
+    async fn fan_out<F, Fut>(&self, hosts: &[IpAddr], ports: &[u16], sink: ResultSink, probe: F) -> Vec<(IpAddr, PortResult)>
+    where
+        F: Fn(ProbeCtx, SocketAddr) -> Fut,
+        Fut: std::future::Future<Output = PortResult> + Send + 'static,
+    {
         let mut results = Vec::with_capacity(hosts.len() * ports.len().min(1024));
         let mut set: JoinSet<(IpAddr, PortResult)> = JoinSet::new();
 
@@ -64,18 +93,11 @@ impl ScanEngine {
                     _ = self.cancel.cancelled() => break 'outer,
                     _ = self.rate.wait() => {}
                 }
-                let ctx = ProbeCtx {
-                    limiter: self.limiter.clone(),
-                    rate: self.rate.clone(),
-                    timeouts: self.timeouts.clone(),
-                    probes: self.probes_sent.clone(),
-                    retries: self.tuning.retries,
-                    graceful: self.tuning.graceful_close,
-                };
+                let fut = probe(self.probe_ctx(), SocketAddr::new(host, port));
                 let sink = sink.clone();
                 set.spawn(async move {
                     let _permit = permit;
-                    let r = tcp_probe_with_retries(&ctx, SocketAddr::new(host, port)).await;
+                    let r = fut.await;
                     sink(host, &r);
                     (host, r)
                 });
@@ -98,13 +120,16 @@ fn collect(done: Result<(IpAddr, PortResult), tokio::task::JoinError>, out: &mut
     }
 }
 
-struct ProbeCtx {
-    limiter: Arc<AdaptiveLimiter>,
-    rate: Arc<RateLimiter>,
-    timeouts: Arc<TimeoutEstimator>,
-    probes: Arc<AtomicU64>,
-    retries: u8,
-    graceful: bool,
+/// Per-probe handle to the shared engine state.
+#[derive(Clone)]
+pub(crate) struct ProbeCtx {
+    pub(crate) limiter: Arc<AdaptiveLimiter>,
+    pub(crate) rate: Arc<RateLimiter>,
+    pub(crate) timeouts: Arc<TimeoutEstimator>,
+    pub(crate) probes: Arc<AtomicU64>,
+    pub(crate) retries: u8,
+    pub(crate) udp_retries: u8,
+    pub(crate) graceful: bool,
 }
 
 async fn tcp_probe_with_retries(ctx: &ProbeCtx, addr: SocketAddr) -> PortResult {
@@ -180,6 +205,6 @@ pub fn raise_nofile_limit() -> u64 {
                 rl.rlim_cur = rl.rlim_max;
             }
         }
-        rl.rlim_cur as u64
+        rl.rlim_cur
     }
 }

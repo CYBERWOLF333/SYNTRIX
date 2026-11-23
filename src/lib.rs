@@ -7,6 +7,7 @@ pub mod app;
 pub mod audit;
 pub mod cli;
 pub mod config;
+pub mod discovery;
 pub mod logging;
 pub mod model;
 pub mod net;

@@ -32,7 +32,7 @@ pub fn render(r: &ScanReport) -> String {
         if h.ports.is_empty() {
             let _ = writeln!(o, "  No open ports among {} scanned.", h.port_counts.total());
         } else {
-            let _ = writeln!(o, "  {:<11} {:<14} {:<18} {:>9}  {}", "PORT", "STATE", "REASON", "RTT", "CERTAINTY");
+            let _ = writeln!(o, "  {:<11} {:<14} {:<18} {:>9}  CERTAINTY", "PORT", "STATE", "REASON", "RTT");
             for p in &h.ports {
                 let rtt = p.rtt_ms.map(|v| format!("{v:.1}ms")).unwrap_or_else(|| "-".into());
                 let _ = writeln!(

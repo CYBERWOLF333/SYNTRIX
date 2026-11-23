@@ -69,6 +69,9 @@ pub struct Scope {
     exclude_hosts: Vec<String>,
 }
 
+/// Targets split into (allowed, rejected).
+pub type ScopePartition = (Vec<(Target, Authorization)>, Vec<(Target, ScopeViolation)>);
+
 /// Why a target was allowed.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Authorization {
@@ -126,11 +129,10 @@ impl Scope {
         if file.engagement.authorized_by.trim().is_empty() {
             bail!("scope: engagement.authorized_by must name who authorized the test");
         }
-        if let Some(exp) = file.engagement.expires {
-            if today > exp {
+        if let Some(exp) = file.engagement.expires
+            && today > exp {
                 bail!("scope: authorization for '{}' expired on {exp}", file.engagement.name);
             }
-        }
         if file.targets.allow.is_empty() {
             bail!("scope: targets.allow must contain at least one entry");
         }
@@ -176,7 +178,7 @@ impl Scope {
     }
 
     /// Partition targets into allowed and rejected.
-    pub fn filter(&self, targets: Vec<Target>) -> (Vec<(Target, Authorization)>, Vec<(Target, ScopeViolation)>) {
+    pub fn filter(&self, targets: Vec<Target>) -> ScopePartition {
         let mut ok = Vec::new();
         let mut bad = Vec::new();
         for t in targets {

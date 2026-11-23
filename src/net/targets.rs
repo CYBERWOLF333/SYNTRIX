@@ -36,8 +36,8 @@ impl FromStr for TargetSpec {
             let net: IpNet = s.parse().map_err(|_| anyhow!("invalid CIDR: {s}"))?;
             return Ok(TargetSpec::Net(net.trunc()));
         }
-        if let Some((a, b)) = s.split_once('-') {
-            if let Ok(start) = a.parse::<Ipv4Addr>() {
+        if let Some((a, b)) = s.split_once('-')
+            && let Ok(start) = a.parse::<Ipv4Addr>() {
                 let end = if let Ok(end) = b.parse::<Ipv4Addr>() {
                     end
                 } else if let Ok(last) = b.parse::<u8>() {
@@ -51,7 +51,6 @@ impl FromStr for TargetSpec {
                 }
                 return Ok(TargetSpec::Range(start, end));
             }
-        }
         if is_valid_hostname(s) {
             return Ok(TargetSpec::Host(s.trim_end_matches('.').to_ascii_lowercase()));
         }
@@ -153,11 +152,10 @@ pub async fn expand_targets(specs: &[String], family: AddressFamily, max_hosts: 
             }
             for ip in addrs {
                 let t = map.entry(ip).or_insert_with(|| Target { ip, hostnames: vec![], specs: vec![] });
-                if let Some(h) = &hostname {
-                    if !t.hostnames.contains(h) {
+                if let Some(h) = &hostname
+                    && !t.hostnames.contains(h) {
                         t.hostnames.push(h.clone());
                     }
-                }
                 if !t.specs.iter().any(|s| s == part) {
                     t.specs.push(part.to_string());
                 }
