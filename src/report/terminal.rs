@@ -7,7 +7,11 @@ use std::fmt::Write;
 pub fn render(r: &ScanReport) -> String {
     let mut o = String::new();
     let _ = writeln!(o, "\nSYNTRIX {} report  id={}", r.version, r.id);
-    let _ = writeln!(o, "Scope: {}  |  Profile: {}", r.scope.engagement, r.profile);
+    let _ = writeln!(
+        o,
+        "Scope: {}  |  Profile: {}",
+        r.scope.engagement, r.profile
+    );
     if !r.completed {
         let _ = writeln!(o, "!! Scan was interrupted: results are INCOMPLETE");
     }
@@ -30,11 +34,22 @@ pub fn render(r: &ScanReport) -> String {
             continue;
         }
         if h.ports.is_empty() {
-            let _ = writeln!(o, "  No open ports among {} scanned.", h.port_counts.total());
+            let _ = writeln!(
+                o,
+                "  No open ports among {} scanned.",
+                h.port_counts.total()
+            );
         } else {
-            let _ = writeln!(o, "  {:<11} {:<14} {:<18} {:>9}  CERTAINTY", "PORT", "STATE", "REASON", "RTT");
+            let _ = writeln!(
+                o,
+                "  {:<11} {:<14} {:<18} {:>9}  CERTAINTY",
+                "PORT", "STATE", "REASON", "RTT"
+            );
             for p in &h.ports {
-                let rtt = p.rtt_ms.map(|v| format!("{v:.1}ms")).unwrap_or_else(|| "-".into());
+                let rtt = p
+                    .rtt_ms
+                    .map(|v| format!("{v:.1}ms"))
+                    .unwrap_or_else(|| "-".into());
                 let _ = writeln!(
                     o,
                     "  {:<11} {:<14} {:<18} {:>9}  {:?}",

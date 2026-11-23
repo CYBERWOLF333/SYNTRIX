@@ -28,15 +28,24 @@ pub fn parse(text: &str) -> HashMap<Ipv4Addr, Neighbor> {
         if f.len() < 6 {
             continue;
         }
-        let (Ok(ip), Some(flags)) = (f[0].parse::<Ipv4Addr>(), u32::from_str_radix(f[2].trim_start_matches("0x"), 16).ok())
-        else {
+        let (Ok(ip), Some(flags)) = (
+            f[0].parse::<Ipv4Addr>(),
+            u32::from_str_radix(f[2].trim_start_matches("0x"), 16).ok(),
+        ) else {
             continue;
         };
         let mac = f[3].to_ascii_lowercase();
         if flags & ATF_COM == 0 || mac == "00:00:00:00:00:00" {
             continue;
         }
-        out.insert(ip, Neighbor { ip, mac, device: f[5].to_string() });
+        out.insert(
+            ip,
+            Neighbor {
+                ip,
+                mac,
+                device: f[5].to_string(),
+            },
+        );
     }
     out
 }

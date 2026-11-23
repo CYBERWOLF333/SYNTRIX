@@ -110,15 +110,25 @@ impl Scope {
             Some(p) => Self::from_file(p),
             None => {
                 let default = PathBuf::from(crate::paths::DEFAULT_SCOPE_FILE);
-                if default.exists() { Self::from_file(&default) } else { Ok(Self::implicit_loopback()) }
+                if default.exists() {
+                    Self::from_file(&default)
+                } else {
+                    Ok(Self::implicit_loopback())
+                }
             }
         }
     }
 
     pub fn from_file(path: &Path) -> Result<Self> {
-        let text = std::fs::read_to_string(path).with_context(|| format!("reading scope file {}", path.display()))?;
-        let file: ScopeFile = toml::from_str(&text).with_context(|| format!("parsing scope file {}", path.display()))?;
-        Self::compile(file, path.display().to_string(), chrono::Local::now().date_naive())
+        let text = std::fs::read_to_string(path)
+            .with_context(|| format!("reading scope file {}", path.display()))?;
+        let file: ScopeFile = toml::from_str(&text)
+            .with_context(|| format!("parsing scope file {}", path.display()))?;
+        Self::compile(
+            file,
+            path.display().to_string(),
+            chrono::Local::now().date_naive(),
+        )
     }
 
     /// Validate and compile a scope file. `today` is injected for testability.
@@ -130,9 +140,13 @@ impl Scope {
             bail!("scope: engagement.authorized_by must name who authorized the test");
         }
         if let Some(exp) = file.engagement.expires
-            && today > exp {
-                bail!("scope: authorization for '{}' expired on {exp}", file.engagement.name);
-            }
+            && today > exp
+        {
+            bail!(
+                "scope: authorization for '{}' expired on {exp}",
+                file.engagement.name
+            );
+        }
         if file.targets.allow.is_empty() {
             bail!("scope: targets.allow must contain at least one entry");
         }
@@ -162,16 +176,25 @@ impl Scope {
 
     /// Check one address, optionally reached via user-supplied hostnames.
     pub fn check(&self, ip: IpAddr, hostnames: &[String]) -> Result<Authorization, ScopeViolation> {
-        let label = if hostnames.is_empty() { ip.to_string() } else { format!("{} ({ip})", hostnames.join(", ")) };
+        let label = if hostnames.is_empty() {
+            ip.to_string()
+        } else {
+            format!("{} ({ip})", hostnames.join(", "))
+        };
         if self.exclude_nets.iter().any(|n| n.contains(&ip))
-            || hostnames.iter().any(|h| self.exclude_hosts.iter().any(|r| host_matches(r, h)))
+            || hostnames
+                .iter()
+                .any(|h| self.exclude_hosts.iter().any(|r| host_matches(r, h)))
         {
             return Err(ScopeViolation::Excluded(label));
         }
         if self.allow_nets.iter().any(|n| n.contains(&ip)) {
             return Ok(Authorization::ByAddress);
         }
-        if let Some(h) = hostnames.iter().find(|h| self.allow_hosts.iter().any(|r| host_matches(r, h))) {
+        if let Some(h) = hostnames
+            .iter()
+            .find(|h| self.allow_hosts.iter().any(|r| host_matches(r, h)))
+        {
             return Ok(Authorization::ByHostname(h.clone()));
         }
         Err(ScopeViolation::NotAuthorized(label))
@@ -192,17 +215,37 @@ impl Scope {
 
     /// Human-readable rule listing.
     pub fn describe(&self) -> String {
-        let mut s = format!("Engagement : {}\nSource     : {}\n", self.engagement, self.source);
+        let mut s = format!(
+            "Engagement : {}\nSource     : {}\n",
+            self.engagement, self.source
+        );
         if let Some(a) = &self.authorized_by {
             s += &format!("Authorized : {a}\n");
         }
         if let Some(r) = &self.reference {
             s += &format!("Reference  : {r}\n");
         }
-        let allow: Vec<String> = self.allow_nets.iter().map(|n| n.to_string()).chain(self.allow_hosts.iter().cloned()).collect();
-        let excl: Vec<String> = self.exclude_nets.iter().map(|n| n.to_string()).chain(self.exclude_hosts.iter().cloned()).collect();
+        let allow: Vec<String> = self
+            .allow_nets
+            .iter()
+            .map(|n| n.to_string())
+            .chain(self.allow_hosts.iter().cloned())
+            .collect();
+        let excl: Vec<String> = self
+            .exclude_nets
+            .iter()
+            .map(|n| n.to_string())
+            .chain(self.exclude_hosts.iter().cloned())
+            .collect();
         s += &format!("Allow      : {}\n", allow.join(", "));
-        s += &format!("Exclude    : {}\n", if excl.is_empty() { "-".into() } else { excl.join(", ") });
+        s += &format!(
+            "Exclude    : {}\n",
+            if excl.is_empty() {
+                "-".into()
+            } else {
+                excl.join(", ")
+            }
+        );
         if let Some(r) = self.limits.max_rate {
             s += &format!("Max rate   : {r} probes/s\n");
         }
@@ -271,26 +314,54 @@ mod tests {
 
     fn scope(allow: &[&str], exclude: &[&str]) -> Scope {
         let f = ScopeFile {
-            engagement: Engagement { name: "t".into(), authorized_by: "me".into(), reference: None, expires: None },
+            engagement: Engagement {
+                name: "t".into(),
+                authorized_by: "me".into(),
+                reference: None,
+                expires: None,
+            },
             targets: TargetRules {
                 allow: allow.iter().map(|s| s.to_string()).collect(),
                 exclude: exclude.iter().map(|s| s.to_string()).collect(),
             },
             limits: Limits::default(),
         };
-        Scope::compile(f, "test".into(), NaiveDate::from_ymd_opt(2026, 1, 1).unwrap()).unwrap()
+        Scope::compile(
+            f,
+            "test".into(),
+            NaiveDate::from_ymd_opt(2026, 1, 1).unwrap(),
+        )
+        .unwrap()
     }
 
     #[test]
     fn allow_and_exclude() {
-        let s = scope(&["10.0.0.0/24", "*.lab.internal", "db.corp"], &["10.0.0.1", "secret.lab.internal"]);
+        let s = scope(
+            &["10.0.0.0/24", "*.lab.internal", "db.corp"],
+            &["10.0.0.1", "secret.lab.internal"],
+        );
         let ip = |s: &str| s.parse::<IpAddr>().unwrap();
         assert_eq!(s.check(ip("10.0.0.5"), &[]), Ok(Authorization::ByAddress));
-        assert!(matches!(s.check(ip("10.0.0.1"), &[]), Err(ScopeViolation::Excluded(_))));
-        assert!(matches!(s.check(ip("10.0.1.5"), &[]), Err(ScopeViolation::NotAuthorized(_))));
-        assert!(matches!(s.check(ip("172.16.0.9"), &["web.lab.internal".into()]), Ok(Authorization::ByHostname(_))));
-        assert!(s.check(ip("172.16.0.9"), &["lab.internal".into()]).is_err(), "wildcard must not match apex");
-        assert!(matches!(s.check(ip("10.0.0.7"), &["secret.lab.internal".into()]), Err(ScopeViolation::Excluded(_))));
+        assert!(matches!(
+            s.check(ip("10.0.0.1"), &[]),
+            Err(ScopeViolation::Excluded(_))
+        ));
+        assert!(matches!(
+            s.check(ip("10.0.1.5"), &[]),
+            Err(ScopeViolation::NotAuthorized(_))
+        ));
+        assert!(matches!(
+            s.check(ip("172.16.0.9"), &["web.lab.internal".into()]),
+            Ok(Authorization::ByHostname(_))
+        ));
+        assert!(
+            s.check(ip("172.16.0.9"), &["lab.internal".into()]).is_err(),
+            "wildcard must not match apex"
+        );
+        assert!(matches!(
+            s.check(ip("10.0.0.7"), &["secret.lab.internal".into()]),
+            Err(ScopeViolation::Excluded(_))
+        ));
         assert!(s.check(ip("172.16.0.10"), &["DB.corp.".into()]).is_ok());
     }
 
@@ -309,7 +380,12 @@ mod tests {
         let today = NaiveDate::from_ymd_opt(2026, 1, 1).unwrap();
         assert!(Scope::compile(f.clone(), "t".into(), today).is_ok());
         f.engagement.expires = NaiveDate::from_ymd_opt(2025, 12, 31);
-        assert!(Scope::compile(f.clone(), "t".into(), today).unwrap_err().to_string().contains("expired"));
+        assert!(
+            Scope::compile(f.clone(), "t".into(), today)
+                .unwrap_err()
+                .to_string()
+                .contains("expired")
+        );
         f.engagement.expires = None;
         f.engagement.authorized_by = " ".into();
         assert!(Scope::compile(f.clone(), "t".into(), today).is_err());

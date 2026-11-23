@@ -26,7 +26,11 @@ pub enum ProbeOutcome {
 /// Perform one TCP connect probe. With `graceful` the connection is closed
 /// with FIN; otherwise it is aborted with RST (avoids TIME_WAIT build-up).
 pub async fn probe(addr: SocketAddr, timeout: Duration, graceful: bool) -> ProbeOutcome {
-    let sock = match if addr.is_ipv4() { TcpSocket::new_v4() } else { TcpSocket::new_v6() } {
+    let sock = match if addr.is_ipv4() {
+        TcpSocket::new_v4()
+    } else {
+        TcpSocket::new_v6()
+    } {
         Ok(s) => s,
         Err(e) => return ProbeOutcome::LocalError(e),
     };
@@ -49,16 +53,28 @@ fn classify_error(e: io::Error, rtt: Duration) -> ProbeOutcome {
     use io::ErrorKind::*;
     match e.kind() {
         ConnectionRefused | ConnectionReset => ProbeOutcome::Closed { rtt },
-        HostUnreachable => ProbeOutcome::Unreachable { reason: "host-unreachable", rtt },
-        NetworkUnreachable => ProbeOutcome::Unreachable { reason: "net-unreachable", rtt },
-        PermissionDenied => ProbeOutcome::Unreachable { reason: "admin-prohibited", rtt },
+        HostUnreachable => ProbeOutcome::Unreachable {
+            reason: "host-unreachable",
+            rtt,
+        },
+        NetworkUnreachable => ProbeOutcome::Unreachable {
+            reason: "net-unreachable",
+            rtt,
+        },
+        PermissionDenied => ProbeOutcome::Unreachable {
+            reason: "admin-prohibited",
+            rtt,
+        },
         TimedOut => ProbeOutcome::Timeout,
         _ => match e.raw_os_error() {
             // EMFILE, ENFILE, ENOBUFS, EADDRNOTAVAIL, ENOMEM: our problem, not the target's.
-            Some(libc::EMFILE | libc::ENFILE | libc::ENOBUFS | libc::EADDRNOTAVAIL | libc::ENOMEM) => {
-                ProbeOutcome::LocalError(e)
-            }
-            Some(libc::EPROTO) | Some(libc::EHOSTDOWN) => ProbeOutcome::Unreachable { reason: "host-down", rtt },
+            Some(
+                libc::EMFILE | libc::ENFILE | libc::ENOBUFS | libc::EADDRNOTAVAIL | libc::ENOMEM,
+            ) => ProbeOutcome::LocalError(e),
+            Some(libc::EPROTO) | Some(libc::EHOSTDOWN) => ProbeOutcome::Unreachable {
+                reason: "host-down",
+                rtt,
+            },
             _ => ProbeOutcome::LocalError(e),
         },
     }
@@ -72,22 +88,37 @@ mod tests {
     async fn open_and_closed_on_loopback() {
         let l = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let open = l.local_addr().unwrap();
-        assert!(matches!(probe(open, Duration::from_secs(1), false).await, ProbeOutcome::Open { .. }));
-        assert!(matches!(probe(open, Duration::from_secs(1), true).await, ProbeOutcome::Open { .. }));
+        assert!(matches!(
+            probe(open, Duration::from_secs(1), false).await,
+            ProbeOutcome::Open { .. }
+        ));
+        assert!(matches!(
+            probe(open, Duration::from_secs(1), true).await,
+            ProbeOutcome::Open { .. }
+        ));
 
         // Bind then drop to obtain a port that is (almost certainly) closed.
         let closed = {
             let t = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
             t.local_addr().unwrap()
         };
-        assert!(matches!(probe(closed, Duration::from_secs(1), false).await, ProbeOutcome::Closed { .. }));
+        assert!(matches!(
+            probe(closed, Duration::from_secs(1), false).await,
+            ProbeOutcome::Closed { .. }
+        ));
     }
 
     #[test]
     fn local_errors_not_misclassified() {
         let e = io::Error::from_raw_os_error(libc::EMFILE);
-        assert!(matches!(classify_error(e, Duration::ZERO), ProbeOutcome::LocalError(_)));
+        assert!(matches!(
+            classify_error(e, Duration::ZERO),
+            ProbeOutcome::LocalError(_)
+        ));
         let e = io::Error::from_raw_os_error(libc::EHOSTUNREACH);
-        assert!(matches!(classify_error(e, Duration::ZERO), ProbeOutcome::Unreachable { .. }));
+        assert!(matches!(
+            classify_error(e, Duration::ZERO),
+            ProbeOutcome::Unreachable { .. }
+        ));
     }
 }

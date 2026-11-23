@@ -132,9 +132,14 @@ mod tests {
 
     #[test]
     fn scope_limits_override_user_values() {
-        let t = Profile::Balanced
-            .tuning()
-            .apply_overrides(Some(5000), None, Some(50_000), None, Some(100), Some(32));
+        let t = Profile::Balanced.tuning().apply_overrides(
+            Some(5000),
+            None,
+            Some(50_000),
+            None,
+            Some(100),
+            Some(32),
+        );
         assert_eq!(t.rate_per_sec, 100);
         assert_eq!(t.max_concurrency, 32);
         assert!(t.min_concurrency <= t.max_concurrency);
@@ -142,7 +147,10 @@ mod tests {
 
     #[test]
     fn timeout_override_widens_bounds() {
-        let t = Profile::Aggressive.tuning().apply_overrides(None, Some(4000), None, None, None, None);
+        let t =
+            Profile::Aggressive
+                .tuning()
+                .apply_overrides(None, Some(4000), None, None, None, None);
         assert_eq!(t.initial_timeout, Duration::from_millis(4000));
         assert!(t.max_timeout >= t.initial_timeout);
     }

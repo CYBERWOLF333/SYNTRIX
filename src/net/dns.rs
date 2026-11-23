@@ -9,7 +9,9 @@ pub async fn resolve(host: &str) -> Result<Vec<IpAddr>> {
     let h = host.to_string();
     let addrs = tokio::time::timeout(
         Duration::from_secs(10),
-        tokio::task::spawn_blocking(move || dns_lookup::lookup_host(&h).map(|it| it.collect::<Vec<_>>())),
+        tokio::task::spawn_blocking(move || {
+            dns_lookup::lookup_host(&h).map(|it| it.collect::<Vec<_>>())
+        }),
     )
     .await
     .map_err(|_| anyhow!("DNS resolution of {host} timed out"))?
@@ -35,5 +37,9 @@ pub async fn reverse(ip: IpAddr, timeout: Duration) -> Option<String> {
     .ok()?
     .ok()?;
     // getnameinfo may echo the numeric address back; that is not a PTR record.
-    if res.parse::<IpAddr>().is_ok() { None } else { Some(res) }
+    if res.parse::<IpAddr>().is_ok() {
+        None
+    } else {
+        Some(res)
+    }
 }

@@ -20,7 +20,15 @@ pub fn render(r: &ScanReport) -> String {
     if let Some(f) = r.finished_at {
         let _ = writeln!(o, "| Finished | {} |", f.to_rfc3339());
     }
-    let _ = writeln!(o, "| Completed | {} |", if r.completed { "yes" } else { "**NO – interrupted, results partial**" });
+    let _ = writeln!(
+        o,
+        "| Completed | {} |",
+        if r.completed {
+            "yes"
+        } else {
+            "**NO – interrupted, results partial**"
+        }
+    );
     let _ = writeln!(o, "| Profile | {} |", r.profile);
     let _ = writeln!(o, "| Targets | {} |", esc(&r.targets.join(", ")));
     let _ = writeln!(o, "| Tool | syntrix {} |\n", r.version);
@@ -30,7 +38,14 @@ pub fn render(r: &ScanReport) -> String {
     let _ = writeln!(
         o,
         "- Hosts up: **{}** / {}\n- Open ports: **{}**\n- Closed: {} · Filtered: {} · Open|filtered: {}\n- Probes sent: {} in {:.2}s\n",
-        s.hosts_up, s.hosts_targeted, s.ports_open, s.ports_closed, s.ports_filtered, s.ports_open_filtered, s.probes_sent, s.duration_secs
+        s.hosts_up,
+        s.hosts_targeted,
+        s.ports_open,
+        s.ports_closed,
+        s.ports_filtered,
+        s.ports_open_filtered,
+        s.probes_sent,
+        s.duration_secs
     );
 
     let _ = writeln!(o, "## Hosts\n");
@@ -44,10 +59,25 @@ pub fn render(r: &ScanReport) -> String {
             let _ = writeln!(o, "- MAC: `{m}`");
         }
         if !h.ports.is_empty() {
-            let _ = writeln!(o, "\n| Port | State | Reason | RTT | Certainty |\n|---|---|---|---|---|");
+            let _ = writeln!(
+                o,
+                "\n| Port | State | Reason | RTT | Certainty |\n|---|---|---|---|---|"
+            );
             for p in &h.ports {
-                let rtt = p.rtt_ms.map(|v| format!("{v:.1} ms")).unwrap_or_else(|| "–".into());
-                let _ = writeln!(o, "| {}/{} | {} | {} | {} | {:?} |", p.port, p.transport, p.state.as_str().replace('|', "\\|"), esc(&p.reason), rtt, p.certainty);
+                let rtt = p
+                    .rtt_ms
+                    .map(|v| format!("{v:.1} ms"))
+                    .unwrap_or_else(|| "–".into());
+                let _ = writeln!(
+                    o,
+                    "| {}/{} | {} | {} | {} | {:?} |",
+                    p.port,
+                    p.transport,
+                    p.state.as_str().replace('|', "\\|"),
+                    esc(&p.reason),
+                    rtt,
+                    p.certainty
+                );
             }
         }
         if let Some(ns) = not_shown(h) {
@@ -57,14 +87,25 @@ pub fn render(r: &ScanReport) -> String {
     }
 
     let _ = writeln!(o, "## Assessment Timeline and Check Provenance\n");
-    let _ = writeln!(o, "| Time (UTC) | Engine | Check | Status | Detail |\n|---|---|---|---|---|");
+    let _ = writeln!(
+        o,
+        "| Time (UTC) | Engine | Check | Status | Detail |\n|---|---|---|---|---|"
+    );
     for c in &r.checks {
         let st = match c.status {
             CheckStatus::Performed => "performed",
             CheckStatus::Skipped => "skipped",
             CheckStatus::Failed => "failed",
         };
-        let _ = writeln!(o, "| {} | {} | {} | {} | {} |", c.at.format("%H:%M:%S"), c.engine, c.check, st, esc(&c.detail));
+        let _ = writeln!(
+            o,
+            "| {} | {} | {} | {} | {} |",
+            c.at.format("%H:%M:%S"),
+            c.engine,
+            c.check,
+            st,
+            esc(&c.detail)
+        );
     }
     o
 }

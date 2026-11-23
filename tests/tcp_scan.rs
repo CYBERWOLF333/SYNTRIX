@@ -44,18 +44,32 @@ async fn finds_exactly_the_open_ports() {
         let engine = ScanEngine::new(profile.tuning(), CancellationToken::new());
         let host: IpAddr = "127.0.0.1".parse().unwrap();
         let results = engine.tcp_scan(&[host], &ports, noop_sink()).await;
-        assert_eq!(results.len(), ports.len(), "{profile:?}: every port must get a result");
+        assert_eq!(
+            results.len(),
+            ports.len(),
+            "{profile:?}: every port must get a result"
+        );
 
-        let found: HashSet<u16> =
-            results.iter().filter(|(_, r)| r.state == PortState::Open).map(|(_, r)| r.port).collect();
+        let found: HashSet<u16> = results
+            .iter()
+            .filter(|(_, r)| r.state == PortState::Open)
+            .map(|(_, r)| r.port)
+            .collect();
         let expected: HashSet<u16> = open.iter().copied().collect();
         assert_eq!(found, expected, "{profile:?}: open set mismatch");
 
         for (_, r) in &results {
-            assert_eq!(r.certainty, Certainty::Confirmed, "loopback answers are definitive");
+            assert_eq!(
+                r.certainty,
+                Certainty::Confirmed,
+                "loopback answers are definitive"
+            );
             if !expected.contains(&r.port) {
                 // Other processes may listen in the window; anything else must be closed.
-                assert!(matches!(r.state, PortState::Closed | PortState::Open), "{r:?}");
+                assert!(
+                    matches!(r.state, PortState::Closed | PortState::Open),
+                    "{r:?}"
+                );
             }
         }
         assert!(engine.probes_sent.load(Ordering::Relaxed) >= ports.len() as u64);
@@ -78,8 +92,14 @@ async fn cancellation_returns_partial_results_quickly() {
     });
     let ports: Vec<u16> = (1..=65535).collect();
     let start = std::time::Instant::now();
-    let results = engine.tcp_scan(&["127.0.0.1".parse().unwrap()], &ports, sink).await;
-    assert!(results.len() < 2000, "scan should stop soon after cancel, got {}", results.len());
+    let results = engine
+        .tcp_scan(&["127.0.0.1".parse().unwrap()], &ports, sink)
+        .await;
+    assert!(
+        results.len() < 2000,
+        "scan should stop soon after cancel, got {}",
+        results.len()
+    );
     assert!(results.len() > 100);
     assert!(start.elapsed().as_secs() < 10);
 }
@@ -91,7 +111,9 @@ async fn rate_limit_is_respected() {
     let engine = ScanEngine::new(tuning, CancellationToken::new());
     let ports: Vec<u16> = (40000..40101).collect(); // 101 probes => >= 0.5 s at 200/s
     let start = std::time::Instant::now();
-    let r = engine.tcp_scan(&["127.0.0.1".parse().unwrap()], &ports, noop_sink()).await;
+    let r = engine
+        .tcp_scan(&["127.0.0.1".parse().unwrap()], &ports, noop_sink())
+        .await;
     assert_eq!(r.len(), 101);
     assert!(start.elapsed().as_millis() >= 480, "{:?}", start.elapsed());
 }

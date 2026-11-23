@@ -101,7 +101,11 @@ pub enum UdpOutcome {
 
 /// Send one probe and wait for a reply or an ICMP error.
 pub async fn probe(addr: SocketAddr, payload: &[u8], timeout: Duration) -> UdpOutcome {
-    let bind: SocketAddr = if addr.is_ipv4() { "0.0.0.0:0".parse().unwrap() } else { "[::]:0".parse().unwrap() };
+    let bind: SocketAddr = if addr.is_ipv4() {
+        "0.0.0.0:0".parse().unwrap()
+    } else {
+        "[::]:0".parse().unwrap()
+    };
     let sock = match UdpSocket::bind(bind).await {
         Ok(s) => s,
         Err(e) => return UdpOutcome::LocalError(e),
@@ -118,7 +122,10 @@ pub async fn probe(addr: SocketAddr, payload: &[u8], timeout: Duration) -> UdpOu
         Err(_) => UdpOutcome::Timeout,
         Ok(Ok(n)) => {
             buf.truncate(n);
-            UdpOutcome::Response { data: buf, rtt: start.elapsed() }
+            UdpOutcome::Response {
+                data: buf,
+                rtt: start.elapsed(),
+            }
         }
         Ok(Err(e)) => classify(e, start.elapsed()),
     }
@@ -127,9 +134,15 @@ pub async fn probe(addr: SocketAddr, payload: &[u8], timeout: Duration) -> UdpOu
 fn classify(e: io::Error, rtt: Duration) -> UdpOutcome {
     match e.kind() {
         io::ErrorKind::ConnectionRefused => UdpOutcome::Refused { rtt },
-        io::ErrorKind::HostUnreachable => UdpOutcome::Unreachable { reason: "host-unreachable" },
-        io::ErrorKind::NetworkUnreachable => UdpOutcome::Unreachable { reason: "net-unreachable" },
-        io::ErrorKind::PermissionDenied => UdpOutcome::Unreachable { reason: "admin-prohibited" },
+        io::ErrorKind::HostUnreachable => UdpOutcome::Unreachable {
+            reason: "host-unreachable",
+        },
+        io::ErrorKind::NetworkUnreachable => UdpOutcome::Unreachable {
+            reason: "net-unreachable",
+        },
+        io::ErrorKind::PermissionDenied => UdpOutcome::Unreachable {
+            reason: "admin-prohibited",
+        },
         _ => UdpOutcome::LocalError(e),
     }
 }
@@ -156,7 +169,12 @@ pub(crate) async fn udp_probe_with_retries(ctx: &ProbeCtx, addr: SocketAddr) -> 
     let payload = payload_for(addr.port());
     let mut attempts: u8 = 0;
     let mut local_errors = 0u32;
-    let mk = |state, reason: &str, certainty, rtt: Option<Duration>, attempts, preview: Option<String>| PortResult {
+    let mk = |state,
+              reason: &str,
+              certainty,
+              rtt: Option<Duration>,
+              attempts,
+              preview: Option<String>| PortResult {
         port: addr.port(),
         transport: Transport::Udp,
         state,
@@ -174,18 +192,46 @@ pub(crate) async fn udp_probe_with_retries(ctx: &ProbeCtx, addr: SocketAddr) -> 
             UdpOutcome::Response { data, rtt } => {
                 ctx.timeouts.observe(host, rtt);
                 ctx.limiter.on_success();
-                return mk(PortState::Open, "udp-response", Certainty::Confirmed, Some(rtt), attempts, Some(preview(&data, 80)));
+                return mk(
+                    PortState::Open,
+                    "udp-response",
+                    Certainty::Confirmed,
+                    Some(rtt),
+                    attempts,
+                    Some(preview(&data, 80)),
+                );
             }
             UdpOutcome::Refused { rtt } => {
                 ctx.timeouts.observe(host, rtt);
-                return mk(PortState::Closed, "port-unreachable", Certainty::Confirmed, Some(rtt), attempts, None);
+                return mk(
+                    PortState::Closed,
+                    "port-unreachable",
+                    Certainty::Confirmed,
+                    Some(rtt),
+                    attempts,
+                    None,
+                );
             }
             UdpOutcome::Unreachable { reason } => {
-                return mk(PortState::Filtered, reason, Certainty::Inferred, None, attempts, None);
+                return mk(
+                    PortState::Filtered,
+                    reason,
+                    Certainty::Inferred,
+                    None,
+                    attempts,
+                    None,
+                );
             }
             UdpOutcome::Timeout => {
                 if attempts > ctx.udp_retries {
-                    return mk(PortState::OpenFiltered, "no-response", Certainty::Uncertain, None, attempts, None);
+                    return mk(
+                        PortState::OpenFiltered,
+                        "no-response",
+                        Certainty::Uncertain,
+                        None,
+                        attempts,
+                        None,
+                    );
                 }
                 ctx.rate.wait().await;
             }
@@ -194,7 +240,14 @@ pub(crate) async fn udp_probe_with_retries(ctx: &ProbeCtx, addr: SocketAddr) -> 
                 attempts = attempts.saturating_sub(1);
                 ctx.limiter.on_local_error();
                 if local_errors >= 8 {
-                    return mk(PortState::OpenFiltered, &format!("local-error: {e}"), Certainty::Uncertain, None, attempts, None);
+                    return mk(
+                        PortState::OpenFiltered,
+                        &format!("local-error: {e}"),
+                        Certainty::Uncertain,
+                        None,
+                        attempts,
+                        None,
+                    );
                 }
                 tokio::time::sleep(Duration::from_millis(25 * local_errors as u64)).await;
             }
@@ -233,10 +286,19 @@ mod tests {
                 let _ = srv.send_to(b"pong", from).await;
             }
         });
-        assert!(matches!(probe(open, b"ping", Duration::from_secs(1)).await, UdpOutcome::Response { .. }));
+        assert!(matches!(
+            probe(open, b"ping", Duration::from_secs(1)).await,
+            UdpOutcome::Response { .. }
+        ));
 
-        let closed = std::net::UdpSocket::bind("127.0.0.1:0").unwrap().local_addr().unwrap();
-        assert!(matches!(probe(closed, b"x", Duration::from_secs(1)).await, UdpOutcome::Refused { .. }));
+        let closed = std::net::UdpSocket::bind("127.0.0.1:0")
+            .unwrap()
+            .local_addr()
+            .unwrap();
+        assert!(matches!(
+            probe(closed, b"x", Duration::from_secs(1)).await,
+            UdpOutcome::Refused { .. }
+        ));
     }
 
     #[test]

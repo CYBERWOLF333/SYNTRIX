@@ -39,9 +39,16 @@ impl ScanEngine {
             tuning.min_concurrency = tuning.min_concurrency.min(fd_cap);
         }
         Self {
-            limiter: Arc::new(AdaptiveLimiter::new(tuning.min_concurrency, tuning.max_concurrency)),
+            limiter: Arc::new(AdaptiveLimiter::new(
+                tuning.min_concurrency,
+                tuning.max_concurrency,
+            )),
             rate: Arc::new(RateLimiter::new(tuning.rate_per_sec)),
-            timeouts: Arc::new(TimeoutEstimator::new(tuning.initial_timeout, tuning.min_timeout, tuning.max_timeout)),
+            timeouts: Arc::new(TimeoutEstimator::new(
+                tuning.initial_timeout,
+                tuning.min_timeout,
+                tuning.max_timeout,
+            )),
             probes_sent: Arc::new(AtomicU64::new(0)),
             tuning,
             cancel,
@@ -50,15 +57,29 @@ impl ScanEngine {
 
     /// TCP connect scan of every (host, port) pair. Returns results for every
     /// probe that completed; on cancellation the list is partial.
-    pub async fn tcp_scan(&self, hosts: &[IpAddr], ports: &[u16], sink: ResultSink) -> Vec<(IpAddr, PortResult)> {
-        self.fan_out(hosts, ports, sink, |ctx, addr| async move { tcp_probe_with_retries(&ctx, addr).await })
-            .await
+    pub async fn tcp_scan(
+        &self,
+        hosts: &[IpAddr],
+        ports: &[u16],
+        sink: ResultSink,
+    ) -> Vec<(IpAddr, PortResult)> {
+        self.fan_out(hosts, ports, sink, |ctx, addr| async move {
+            tcp_probe_with_retries(&ctx, addr).await
+        })
+        .await
     }
 
     /// UDP scan of every (host, port) pair with protocol-aware payloads.
-    pub async fn udp_scan(&self, hosts: &[IpAddr], ports: &[u16], sink: ResultSink) -> Vec<(IpAddr, PortResult)> {
-        self.fan_out(hosts, ports, sink, |ctx, addr| async move { udp::udp_probe_with_retries(&ctx, addr).await })
-            .await
+    pub async fn udp_scan(
+        &self,
+        hosts: &[IpAddr],
+        ports: &[u16],
+        sink: ResultSink,
+    ) -> Vec<(IpAddr, PortResult)> {
+        self.fan_out(hosts, ports, sink, |ctx, addr| async move {
+            udp::udp_probe_with_retries(&ctx, addr).await
+        })
+        .await
     }
 
     fn probe_ctx(&self) -> ProbeCtx {
@@ -75,7 +96,13 @@ impl ScanEngine {
 
     /// Bounded, rate-limited, cancellable fan-out over (host, port) pairs.
     /// Ports are iterated in the outer loop so load is spread across hosts.
-    async fn fan_out<F, Fut>(&self, hosts: &[IpAddr], ports: &[u16], sink: ResultSink, probe: F) -> Vec<(IpAddr, PortResult)>
+    async fn fan_out<F, Fut>(
+        &self,
+        hosts: &[IpAddr],
+        ports: &[u16],
+        sink: ResultSink,
+        probe: F,
+    ) -> Vec<(IpAddr, PortResult)>
     where
         F: Fn(ProbeCtx, SocketAddr) -> Fut,
         Fut: std::future::Future<Output = PortResult> + Send + 'static,
@@ -113,7 +140,10 @@ impl ScanEngine {
     }
 }
 
-fn collect(done: Result<(IpAddr, PortResult), tokio::task::JoinError>, out: &mut Vec<(IpAddr, PortResult)>) {
+fn collect(
+    done: Result<(IpAddr, PortResult), tokio::task::JoinError>,
+    out: &mut Vec<(IpAddr, PortResult)>,
+) {
     match done {
         Ok(r) => out.push(r),
         Err(e) => tracing::error!("probe task failed: {e}"),
@@ -155,12 +185,22 @@ async fn tcp_probe_with_retries(ctx: &ProbeCtx, addr: SocketAddr) -> PortResult 
             ProbeOutcome::Open { rtt } => {
                 ctx.timeouts.observe(host, rtt);
                 ctx.limiter.on_success();
-                return mk(PortState::Open, "connect-ok", Certainty::Confirmed, Some(rtt));
+                return mk(
+                    PortState::Open,
+                    "connect-ok",
+                    Certainty::Confirmed,
+                    Some(rtt),
+                );
             }
             ProbeOutcome::Closed { rtt } => {
                 ctx.timeouts.observe(host, rtt);
                 ctx.limiter.on_success();
-                return mk(PortState::Closed, "conn-refused", Certainty::Confirmed, Some(rtt));
+                return mk(
+                    PortState::Closed,
+                    "conn-refused",
+                    Certainty::Confirmed,
+                    Some(rtt),
+                );
             }
             ProbeOutcome::Unreachable { reason, rtt } => {
                 return mk(PortState::Filtered, reason, Certainty::Inferred, Some(rtt));
@@ -172,7 +212,12 @@ async fn tcp_probe_with_retries(ctx: &ProbeCtx, addr: SocketAddr) -> PortResult 
                     ctx.limiter.on_drop();
                 }
                 if timeouts_seen > ctx.retries {
-                    return mk(PortState::Filtered, "no-response", Certainty::Uncertain, None);
+                    return mk(
+                        PortState::Filtered,
+                        "no-response",
+                        Certainty::Uncertain,
+                        None,
+                    );
                 }
                 ctx.rate.wait().await;
             }
@@ -181,7 +226,12 @@ async fn tcp_probe_with_retries(ctx: &ProbeCtx, addr: SocketAddr) -> PortResult 
                 ctx.limiter.on_local_error();
                 if local_errors >= 8 {
                     tracing::warn!("{addr}: giving up after repeated local errors: {e}");
-                    return mk(PortState::Filtered, &format!("local-error: {e}"), Certainty::Uncertain, None);
+                    return mk(
+                        PortState::Filtered,
+                        &format!("local-error: {e}"),
+                        Certainty::Uncertain,
+                        None,
+                    );
                 }
                 tracing::debug!("{addr}: local error ({e}), backing off");
                 tokio::time::sleep(Duration::from_millis(25 * local_errors as u64)).await;
@@ -195,12 +245,18 @@ async fn tcp_probe_with_retries(ctx: &ProbeCtx, addr: SocketAddr) -> PortResult 
 pub fn raise_nofile_limit() -> u64 {
     // SAFETY: getrlimit/setrlimit with a valid, properly initialised struct.
     unsafe {
-        let mut rl = libc::rlimit { rlim_cur: 0, rlim_max: 0 };
+        let mut rl = libc::rlimit {
+            rlim_cur: 0,
+            rlim_max: 0,
+        };
         if libc::getrlimit(libc::RLIMIT_NOFILE, &mut rl) != 0 {
             return 1024;
         }
         if rl.rlim_cur < rl.rlim_max {
-            let want = libc::rlimit { rlim_cur: rl.rlim_max, rlim_max: rl.rlim_max };
+            let want = libc::rlimit {
+                rlim_cur: rl.rlim_max,
+                rlim_max: rl.rlim_max,
+            };
             if libc::setrlimit(libc::RLIMIT_NOFILE, &want) == 0 {
                 rl.rlim_cur = rl.rlim_max;
             }

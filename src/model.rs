@@ -249,7 +249,12 @@ pub struct ScopeSummary {
 }
 
 impl ScanReport {
-    pub fn new(command_line: String, profile: String, scope: ScopeSummary, targets: Vec<String>) -> Self {
+    pub fn new(
+        command_line: String,
+        profile: String,
+        scope: ScopeSummary,
+        targets: Vec<String>,
+    ) -> Self {
         Self {
             id: Uuid::new_v4(),
             tool: "syntrix".into(),
@@ -275,7 +280,11 @@ impl ScanReport {
     pub fn recompute_stats(&mut self) {
         let s = &mut self.stats;
         s.hosts_targeted = self.hosts.len();
-        s.hosts_up = self.hosts.iter().filter(|h| h.status == HostStatus::Up).count();
+        s.hosts_up = self
+            .hosts
+            .iter()
+            .filter(|h| h.status == HostStatus::Up)
+            .count();
         let mut total = PortCounts::default();
         for h in &self.hosts {
             total.open += h.port_counts.open;

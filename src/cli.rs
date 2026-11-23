@@ -47,10 +47,14 @@ pub enum LogFormat {
 #[derive(Debug, Subcommand)]
 pub enum Command {
     /// Scan targets for open ports.
-    #[command(after_help = "EXAMPLES:\n  syntrix scan 127.0.0.1\n  syntrix scan 192.168.56.10 --ports 1-10000\n  syntrix scan 192.168.56.10 --udp --udp-ports 53,123,161\n  syntrix scan 192.168.56.0/24 --profile safe -o report.json -o report.md")]
+    #[command(
+        after_help = "EXAMPLES:\n  syntrix scan 127.0.0.1\n  syntrix scan 192.168.56.10 --ports 1-10000\n  syntrix scan 192.168.56.10 --udp --udp-ports 53,123,161\n  syntrix scan 192.168.56.0/24 --profile safe -o report.json -o report.md"
+    )]
     Scan(ScanArgs),
     /// Discover live hosts (ICMP echo, TCP ping, ARP neighbour table) without port scanning.
-    #[command(after_help = "EXAMPLES:\n  syntrix discover 192.168.56.0/24\n  syntrix discover 192.168.56.0/24 --profile safe -o hosts.json")]
+    #[command(
+        after_help = "EXAMPLES:\n  syntrix discover 192.168.56.0/24\n  syntrix discover 192.168.56.0/24 --profile safe -o hosts.json"
+    )]
     Discover(DiscoverArgs),
     /// Manage and validate the engagement scope.
     #[command(subcommand)]

@@ -41,7 +41,11 @@ pub async fn echo(ip: IpAddr, timeout: Duration, attempts: u8) -> io::Result<Ech
     raw.connect(&SocketAddr::new(ip, 0).into())?;
     let sock = UdpSocket::from_std(std::net::UdpSocket::from(raw))?;
 
-    let (req_type, reply_type) = if ip.is_ipv6() { (128u8, 129u8) } else { (8u8, 0u8) };
+    let (req_type, reply_type) = if ip.is_ipv6() {
+        (128u8, 129u8)
+    } else {
+        (8u8, 0u8)
+    };
     let mut buf = [0u8; 1500];
     for seq in 1..=attempts.max(1) as u16 {
         let mut pkt = Vec::with_capacity(8 + PAYLOAD.len());
@@ -65,7 +69,9 @@ pub async fn echo(ip: IpAddr, timeout: Duration, attempts: u8) -> io::Result<Ech
                     }
                 }
                 Ok(Ok(_)) => {}
-                Ok(Err(e)) if is_unreachable(&e) => return Ok(EchoResult::Unreachable(e.to_string())),
+                Ok(Err(e)) if is_unreachable(&e) => {
+                    return Ok(EchoResult::Unreachable(e.to_string()));
+                }
                 Ok(Err(e)) => return Err(e),
             }
         }
@@ -76,7 +82,9 @@ pub async fn echo(ip: IpAddr, timeout: Duration, attempts: u8) -> io::Result<Ech
 fn is_unreachable(e: &io::Error) -> bool {
     matches!(
         e.kind(),
-        io::ErrorKind::HostUnreachable | io::ErrorKind::NetworkUnreachable | io::ErrorKind::ConnectionRefused
+        io::ErrorKind::HostUnreachable
+            | io::ErrorKind::NetworkUnreachable
+            | io::ErrorKind::ConnectionRefused
     )
 }
 
@@ -90,7 +98,9 @@ mod tests {
             eprintln!("ping sockets unavailable here; skipping");
             return;
         }
-        let r = echo("127.0.0.1".parse().unwrap(), Duration::from_secs(1), 2).await.unwrap();
+        let r = echo("127.0.0.1".parse().unwrap(), Duration::from_secs(1), 2)
+            .await
+            .unwrap();
         assert!(matches!(r, EchoResult::Reply(_)), "{r:?}");
     }
 }

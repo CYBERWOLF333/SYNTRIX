@@ -82,7 +82,10 @@ mod tests {
         log.event("test", json!({"a": 1}));
         log.event("test2", json!({"b": 2}));
         let text = std::fs::read_to_string(&p).unwrap();
-        let lines: Vec<Value> = text.lines().map(|l| serde_json::from_str(l).unwrap()).collect();
+        let lines: Vec<Value> = text
+            .lines()
+            .map(|l| serde_json::from_str(l).unwrap())
+            .collect();
         assert_eq!(lines.len(), 2);
         assert_eq!(lines[0]["event"], "test");
         assert_eq!(lines[1]["detail"]["b"], 2);

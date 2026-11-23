@@ -24,10 +24,16 @@ pub async fn run(cli: Cli) -> Result<ExitCode> {
     // `scope init` must work before any scope exists.
     if let Command::Scope(ScopeCommand::Init { path, force }) = &cli.command {
         if path.exists() && !force {
-            bail!("{} already exists (use --force to overwrite)", path.display());
+            bail!(
+                "{} already exists (use --force to overwrite)",
+                path.display()
+            );
         }
         std::fs::write(path, SCOPE_TEMPLATE)?;
-        println!("Wrote scope template to {}. Edit it before scanning.", path.display());
+        println!(
+            "Wrote scope template to {}. Edit it before scanning.",
+            path.display()
+        );
         return Ok(ExitCode::SUCCESS);
     }
 
@@ -39,7 +45,11 @@ pub async fn run(cli: Cli) -> Result<ExitCode> {
         "invocation",
         json!({"command_line": command_line, "scope": scope.engagement, "scope_source": scope.source}),
     );
-    let ctx = Context { scope, audit, command_line };
+    let ctx = Context {
+        scope,
+        audit,
+        command_line,
+    };
 
     match cli.command {
         Command::Scope(ScopeCommand::Init { .. }) => unreachable!("handled above"),
@@ -155,7 +165,11 @@ fn require_targets(ctx: &Context, targets: &[Target], rejected: usize) -> Result
 }
 
 fn rejected_note(rejected: usize) -> String {
-    if rejected > 0 { format!(" | {rejected} out-of-scope target(s) skipped") } else { String::new() }
+    if rejected > 0 {
+        format!(" | {rejected} out-of-scope target(s) skipped")
+    } else {
+        String::new()
+    }
 }
 
 /// Run the pipeline with Ctrl-C handling, then emit reports.
@@ -166,7 +180,9 @@ async fn execute(ctx: &Context, opts: ScanOptions, common: &CommonRunArgs) -> Re
     let signal_task = tokio::spawn(async move {
         if tokio::signal::ctrl_c().await.is_ok() {
             if !quiet {
-                eprintln!("\nInterrupt received: finishing in-flight probes and writing partial results...");
+                eprintln!(
+                    "\nInterrupt received: finishing in-flight probes and writing partial results..."
+                );
             }
             c2.cancel();
         }
@@ -185,7 +201,11 @@ async fn execute(ctx: &Context, opts: ScanOptions, common: &CommonRunArgs) -> Re
             eprintln!("Report written: {}", p.display());
         }
     }
-    Ok(if rep.completed { ExitCode::SUCCESS } else { ExitCode::from(130) })
+    Ok(if rep.completed {
+        ExitCode::SUCCESS
+    } else {
+        ExitCode::from(130)
+    })
 }
 
 /// Expand targets and split them by scope. Rejected targets are logged and audited.
@@ -194,7 +214,10 @@ pub async fn authorized_targets(ctx: &Context, args: &TargetArgs) -> Result<(Vec
     let (ok, bad) = ctx.scope.filter(targets);
     for (t, why) in &bad {
         tracing::warn!("skipping {}: {why}", t.ip);
-        ctx.audit.event("target_rejected", json!({"ip": t.ip, "hostnames": t.hostnames, "reason": why.to_string()}));
+        ctx.audit.event(
+            "target_rejected",
+            json!({"ip": t.ip, "hostnames": t.hostnames, "reason": why.to_string()}),
+        );
     }
     Ok((ok.into_iter().map(|(t, _)| t).collect(), bad.len()))
 }
@@ -214,10 +237,21 @@ async fn scope_check(ctx: &Context, args: &TargetArgs) -> Result<ExitCode> {
         println!("  REJECTED  {:<40} {why}", label(t));
     }
     println!("{} allowed, {} rejected", ok.len(), bad.len());
-    ctx.audit.event("scope_check", json!({"allowed": ok.len(), "rejected": bad.len()}));
-    Ok(if bad.is_empty() { ExitCode::SUCCESS } else { ExitCode::from(1) })
+    ctx.audit.event(
+        "scope_check",
+        json!({"allowed": ok.len(), "rejected": bad.len()}),
+    );
+    Ok(if bad.is_empty() {
+        ExitCode::SUCCESS
+    } else {
+        ExitCode::from(1)
+    })
 }
 
 fn label(t: &Target) -> String {
-    if t.hostnames.is_empty() { t.ip.to_string() } else { format!("{} ({})", t.ip, t.hostnames.join(",")) }
+    if t.hostnames.is_empty() {
+        t.ip.to_string()
+    } else {
+        format!("{} ({})", t.ip, t.hostnames.join(","))
+    }
 }

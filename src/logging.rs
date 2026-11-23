@@ -11,7 +11,9 @@ pub fn init(verbosity: u8, format: LogFormat) {
         _ => "syntrix=trace",
     };
     let filter = EnvFilter::try_from_env("SYNTRIX_LOG").unwrap_or_else(|_| EnvFilter::new(default));
-    let builder = tracing_subscriber::fmt().with_env_filter(filter).with_writer(std::io::stderr);
+    let builder = tracing_subscriber::fmt()
+        .with_env_filter(filter)
+        .with_writer(std::io::stderr);
     let _ = match format {
         LogFormat::Text => builder.with_target(false).try_init(),
         LogFormat::Json => builder.json().try_init(),

@@ -24,7 +24,12 @@ pub struct TimeoutEstimator {
 
 impl TimeoutEstimator {
     pub fn new(initial: Duration, min: Duration, max: Duration) -> Self {
-        Self { initial, min, max, hosts: Mutex::new(HashMap::new()) }
+        Self {
+            initial,
+            min,
+            max,
+            hosts: Mutex::new(HashMap::new()),
+        }
     }
 
     /// Record a measured round trip (any definite response: open or closed).
@@ -38,12 +43,19 @@ impl TimeoutEstimator {
                 e.srtt = 0.875 * e.srtt + 0.125 * r;
                 e.samples += 1;
             })
-            .or_insert(Rtt { srtt: r, rttvar: r / 2.0, samples: 1 });
+            .or_insert(Rtt {
+                srtt: r,
+                rttvar: r / 2.0,
+                samples: 1,
+            });
     }
 
     /// Whether we have seen any response from the host.
     pub fn has_responded(&self, host: IpAddr) -> bool {
-        self.hosts.lock().unwrap_or_else(|p| p.into_inner()).contains_key(&host)
+        self.hosts
+            .lock()
+            .unwrap_or_else(|p| p.into_inner())
+            .contains_key(&host)
     }
 
     /// Current timeout for a host. Until a few samples exist, the initial value
@@ -57,7 +69,8 @@ impl TimeoutEstimator {
             }
             Some(e) => {
                 // Few samples: at least the initial timeout, more if RTT is large.
-                Duration::from_secs_f64((e.srtt * 4.0).max(self.initial.as_secs_f64())).clamp(self.min, self.max)
+                Duration::from_secs_f64((e.srtt * 4.0).max(self.initial.as_secs_f64()))
+                    .clamp(self.min, self.max)
             }
             None => self.initial.clamp(self.min, self.max),
         }
@@ -98,7 +111,15 @@ impl AdaptiveLimiter {
         let max = max.max(min);
         // Start in the middle of the range, like a slow-start threshold.
         let start = ((min + max) / 2).max(min) as f64;
-        Self { state: Mutex::new(LimState { limit: start, in_flight: 0 }), notify: Notify::new(), min, max }
+        Self {
+            state: Mutex::new(LimState {
+                limit: start,
+                in_flight: 0,
+            }),
+            notify: Notify::new(),
+            min,
+            max,
+        }
     }
 
     pub async fn acquire(self: &Arc<Self>) -> Permit {
@@ -110,7 +131,9 @@ impl AdaptiveLimiter {
                 let mut s = self.state.lock().unwrap_or_else(|p| p.into_inner());
                 if (s.in_flight as f64) < s.limit.floor().max(1.0) {
                     s.in_flight += 1;
-                    return Permit { lim: Arc::clone(self) };
+                    return Permit {
+                        lim: Arc::clone(self),
+                    };
                 }
             }
             notified.await;
@@ -151,7 +174,10 @@ pub struct RateLimiter {
 impl RateLimiter {
     pub fn new(per_sec: u32) -> Self {
         let interval = Duration::from_secs_f64(1.0 / per_sec.max(1) as f64);
-        Self { interval, next: tokio::sync::Mutex::new(tokio::time::Instant::now()) }
+        Self {
+            interval,
+            next: tokio::sync::Mutex::new(tokio::time::Instant::now()),
+        }
     }
 
     /// Wait for the next send slot. Slots are spaced exactly `1/rate` apart, so
@@ -182,13 +208,20 @@ mod tests {
     #[test]
     fn timeout_adapts_to_rtt() {
         let ip: IpAddr = "10.0.0.1".parse().unwrap();
-        let est = TimeoutEstimator::new(Duration::from_millis(1000), Duration::from_millis(50), Duration::from_millis(3000));
+        let est = TimeoutEstimator::new(
+            Duration::from_millis(1000),
+            Duration::from_millis(50),
+            Duration::from_millis(3000),
+        );
         assert_eq!(est.timeout_for(ip), Duration::from_millis(1000));
         for _ in 0..20 {
             est.observe(ip, Duration::from_millis(10));
         }
         let t = est.timeout_for(ip);
-        assert!(t >= Duration::from_millis(50) && t < Duration::from_millis(200), "{t:?}");
+        assert!(
+            t >= Duration::from_millis(50) && t < Duration::from_millis(200),
+            "{t:?}"
+        );
         for _ in 0..50 {
             est.observe(ip, Duration::from_millis(2000));
         }
@@ -239,7 +272,11 @@ mod tests {
             r.wait().await;
         }
         // 20 intervals of 5 ms, minus at most the 2 ms slack.
-        assert!(start.elapsed() >= Duration::from_millis(97), "{:?}", start.elapsed());
+        assert!(
+            start.elapsed() >= Duration::from_millis(97),
+            "{:?}",
+            start.elapsed()
+        );
     }
 
     #[tokio::test]
@@ -251,6 +288,9 @@ mod tests {
         }
         let e = start.elapsed();
         // Expected ~100 ms; must not be throttled to timer resolution (~2 s).
-        assert!(e >= Duration::from_millis(95) && e < Duration::from_millis(400), "{e:?}");
+        assert!(
+            e >= Duration::from_millis(95) && e < Duration::from_millis(400),
+            "{e:?}"
+        );
     }
 }

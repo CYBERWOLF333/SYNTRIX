@@ -46,8 +46,11 @@ pub async fn discover(engine: &ScanEngine, hosts: &[IpAddr]) -> DiscoveryOutcome
     let want_v6 = hosts.iter().any(IpAddr::is_ipv6);
     let v4_ok = !want_v4 || icmp::available(false).is_ok();
     let v6_ok = !want_v6 || icmp::available(true).is_ok();
-    let icmp_targets: Vec<IpAddr> =
-        hosts.iter().copied().filter(|ip| if ip.is_ipv4() { v4_ok } else { v6_ok }).collect();
+    let icmp_targets: Vec<IpAddr> = hosts
+        .iter()
+        .copied()
+        .filter(|ip| if ip.is_ipv4() { v4_ok } else { v6_ok })
+        .collect();
     if !v4_ok || !v6_ok {
         out.checks.push(CheckRecord::new(
             "discovery",
@@ -64,18 +67,19 @@ pub async fn discover(engine: &ScanEngine, hosts: &[IpAddr]) -> DiscoveryOutcome
         ));
     }
     if !icmp_targets.is_empty() {
-        let results: Vec<(IpAddr, std::io::Result<icmp::EchoResult>)> = stream::iter(icmp_targets.clone())
-            .map(|ip| async move {
-                if engine.cancel.is_cancelled() {
-                    return (ip, Ok(icmp::EchoResult::NoReply));
-                }
-                engine.rate.wait().await;
-                engine.probes_sent.fetch_add(2, Ordering::Relaxed);
-                (ip, icmp::echo(ip, timeout, 2).await)
-            })
-            .buffer_unordered(conc)
-            .collect()
-            .await;
+        let results: Vec<(IpAddr, std::io::Result<icmp::EchoResult>)> =
+            stream::iter(icmp_targets.clone())
+                .map(|ip| async move {
+                    if engine.cancel.is_cancelled() {
+                        return (ip, Ok(icmp::EchoResult::NoReply));
+                    }
+                    engine.rate.wait().await;
+                    engine.probes_sent.fetch_add(2, Ordering::Relaxed);
+                    (ip, icmp::echo(ip, timeout, 2).await)
+                })
+                .buffer_unordered(conc)
+                .collect()
+                .await;
         let mut replies = 0;
         let mut errors = 0;
         for (ip, r) in results {
@@ -88,7 +92,9 @@ pub async fn discover(engine: &ScanEngine, hosts: &[IpAddr]) -> DiscoveryOutcome
                         rtt_ms: Some(rtt.as_secs_f64() * 1000.0),
                     });
                 }
-                Ok(icmp::EchoResult::Unreachable(e)) => tracing::debug!("{ip}: ICMP unreachable: {e}"),
+                Ok(icmp::EchoResult::Unreachable(e)) => {
+                    tracing::debug!("{ip}: ICMP unreachable: {e}")
+                }
                 Ok(icmp::EchoResult::NoReply) => {}
                 Err(e) => {
                     errors += 1;
@@ -100,7 +106,10 @@ pub async fn discover(engine: &ScanEngine, hosts: &[IpAddr]) -> DiscoveryOutcome
             "discovery",
             "icmp-echo",
             CheckStatus::Performed,
-            format!("{} host(s) probed, {replies} replied, {errors} local error(s)", icmp_targets.len()),
+            format!(
+                "{} host(s) probed, {replies} replied, {errors} local error(s)",
+                icmp_targets.len()
+            ),
         ));
     }
 
@@ -114,10 +123,17 @@ pub async fn discover(engine: &ScanEngine, hosts: &[IpAddr]) -> DiscoveryOutcome
             "all targets already confirmed by ICMP echo",
         ));
     } else if engine.cancel.is_cancelled() {
-        out.checks.push(CheckRecord::new("discovery", "tcp-ping", CheckStatus::Skipped, "scan cancelled"));
+        out.checks.push(CheckRecord::new(
+            "discovery",
+            "tcp-ping",
+            CheckStatus::Skipped,
+            "scan cancelled",
+        ));
     } else {
-        let pairs: Vec<(IpAddr, u16)> =
-            pending.iter().flat_map(|ip| TCP_PING_PORTS.iter().map(move |p| (*ip, *p))).collect();
+        let pairs: Vec<(IpAddr, u16)> = pending
+            .iter()
+            .flat_map(|ip| TCP_PING_PORTS.iter().map(move |p| (*ip, *p)))
+            .collect();
         let graceful = engine.tuning.graceful_close;
         let results: Vec<(IpAddr, u16, ProbeOutcome)> = stream::iter(pairs)
             .map(|(ip, port)| async move {
@@ -126,7 +142,11 @@ pub async fn discover(engine: &ScanEngine, hosts: &[IpAddr]) -> DiscoveryOutcome
                 }
                 engine.rate.wait().await;
                 engine.probes_sent.fetch_add(1, Ordering::Relaxed);
-                (ip, port, tcp::probe(SocketAddr::new(ip, port), timeout, graceful).await)
+                (
+                    ip,
+                    port,
+                    tcp::probe(SocketAddr::new(ip, port), timeout, graceful).await,
+                )
             })
             .buffer_unordered(conc)
             .collect()
@@ -141,14 +161,22 @@ pub async fn discover(engine: &ScanEngine, hosts: &[IpAddr]) -> DiscoveryOutcome
             let ev = out.evidence.entry(ip).or_default();
             if ev.iter().all(|e| e.method != "tcp-ping") {
                 found += 1;
-                ev.push(DiscoveryEvidence { method: "tcp-ping".into(), detail, rtt_ms: Some(rtt.as_secs_f64() * 1000.0) });
+                ev.push(DiscoveryEvidence {
+                    method: "tcp-ping".into(),
+                    detail,
+                    rtt_ms: Some(rtt.as_secs_f64() * 1000.0),
+                });
             }
         }
         out.checks.push(CheckRecord::new(
             "discovery",
             "tcp-ping",
             CheckStatus::Performed,
-            format!("{} host(s) probed on ports {:?}; {found} answered", pending.len(), TCP_PING_PORTS),
+            format!(
+                "{} host(s) probed on ports {:?}; {found} answered",
+                pending.len(),
+                TCP_PING_PORTS
+            ),
         ));
     }
 
@@ -161,11 +189,14 @@ pub async fn discover(engine: &ScanEngine, hosts: &[IpAddr]) -> DiscoveryOutcome
                 if let Some(n) = table.get(v4) {
                     found += 1;
                     out.macs.insert(*ip, n.mac.clone());
-                    out.evidence.entry(*ip).or_default().push(DiscoveryEvidence {
-                        method: "arp-neighbor".into(),
-                        detail: format!("complete ARP entry {} on {}", n.mac, n.device),
-                        rtt_ms: None,
-                    });
+                    out.evidence
+                        .entry(*ip)
+                        .or_default()
+                        .push(DiscoveryEvidence {
+                            method: "arp-neighbor".into(),
+                            detail: format!("complete ARP entry {} on {}", n.mac, n.device),
+                            rtt_ms: None,
+                        });
                 }
             }
             out.checks.push(CheckRecord::new(
@@ -186,11 +217,14 @@ pub async fn discover(engine: &ScanEngine, hosts: &[IpAddr]) -> DiscoveryOutcome
     // Loopback addresses are local by definition.
     for ip in hosts.iter().filter(|ip| ip.is_loopback()) {
         if !out.is_up(ip) {
-            out.evidence.entry(*ip).or_default().push(DiscoveryEvidence {
-                method: "local".into(),
-                detail: "loopback address".into(),
-                rtt_ms: None,
-            });
+            out.evidence
+                .entry(*ip)
+                .or_default()
+                .push(DiscoveryEvidence {
+                    method: "local".into(),
+                    detail: "loopback address".into(),
+                    rtt_ms: None,
+                });
         }
     }
     out
