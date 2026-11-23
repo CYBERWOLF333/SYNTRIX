@@ -38,6 +38,7 @@ impl Profile {
                 rate_per_sec: 200,
                 udp_retries: 2,
                 host_discovery_timeout: Duration::from_millis(1500),
+                graceful_close: true,
             },
             Profile::Balanced => Tuning {
                 max_concurrency: 512,
@@ -49,6 +50,7 @@ impl Profile {
                 rate_per_sec: 2000,
                 udp_retries: 1,
                 host_discovery_timeout: Duration::from_millis(1000),
+                graceful_close: false,
             },
             Profile::Aggressive => Tuning {
                 max_concurrency: 2048,
@@ -60,6 +62,7 @@ impl Profile {
                 rate_per_sec: 10000,
                 udp_retries: 1,
                 host_discovery_timeout: Duration::from_millis(600),
+                graceful_close: false,
             },
         }
     }
@@ -79,6 +82,9 @@ pub struct Tuning {
     pub rate_per_sec: u32,
     pub udp_retries: u8,
     pub host_discovery_timeout: Duration,
+    /// Close TCP probes with FIN (graceful) instead of RST. Gentler on fragile
+    /// services, at the cost of TIME_WAIT sockets on the scanning host.
+    pub graceful_close: bool,
 }
 
 impl Tuning {

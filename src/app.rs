@@ -1,12 +1,17 @@
 //! Command dispatch.
 
 use crate::audit::AuditLog;
-use crate::cli::{Cli, Command, ScopeCommand, TargetArgs};
+use crate::cli::{Cli, Command, ScanArgs, ScopeCommand, TargetArgs};
+use crate::config::Profile;
 use crate::net::targets::{Target, expand_targets};
+use crate::pipeline::{ScanOptions, run_scan};
+use crate::report;
+use crate::scan::ports::parse_ports;
 use crate::scope::{Authorization, SCOPE_TEMPLATE, Scope};
 use anyhow::{Result, bail};
 use serde_json::json;
 use std::process::ExitCode;
+use tokio_util::sync::CancellationToken;
 
 /// Shared state for one CLI invocation.
 pub struct Context {
@@ -43,7 +48,81 @@ pub async fn run(cli: Cli) -> Result<ExitCode> {
             Ok(ExitCode::SUCCESS)
         }
         Command::Scope(ScopeCommand::Check(args)) => scope_check(&ctx, &args).await,
+        Command::Scan(args) => scan(&ctx, args).await,
     }
+}
+
+async fn scan(ctx: &Context, args: ScanArgs) -> Result<ExitCode> {
+    report::validate_output_paths(&args.outputs)?;
+    let port_spec = args.ports.clone().unwrap_or_else(|| match args.profile {
+        Profile::Safe => "top100".into(),
+        _ => "common".into(),
+    });
+    let tcp_ports = parse_ports(&port_spec)?;
+    let tuning = args.profile.tuning().apply_overrides(
+        args.concurrency,
+        args.timeout_ms,
+        args.rate,
+        args.retries,
+        ctx.scope.limits.max_rate,
+        ctx.scope.limits.max_concurrency,
+    );
+
+    let (targets, rejected) = authorized_targets(ctx, &args.target).await?;
+    if targets.is_empty() {
+        bail!(
+            "no targets are within the authorized scope '{}' ({rejected} rejected). \
+             Define the engagement with `syntrix scope init` and --scope.",
+            ctx.scope.engagement
+        );
+    }
+    if !args.quiet {
+        eprintln!(
+            "SYNTRIX: scanning {} host(s) x {} TCP port(s) | profile {} | {} probes/s max | scope '{}'{}",
+            targets.len(),
+            tcp_ports.len(),
+            args.profile.name(),
+            tuning.rate_per_sec,
+            ctx.scope.engagement,
+            if rejected > 0 { format!(" | {rejected} out-of-scope target(s) skipped") } else { String::new() }
+        );
+    }
+
+    let cancel = CancellationToken::new();
+    let c2 = cancel.clone();
+    let quiet = args.quiet;
+    tokio::spawn(async move {
+        if tokio::signal::ctrl_c().await.is_ok() {
+            if !quiet {
+                eprintln!("\nInterrupt received: finishing in-flight probes and writing partial results...");
+            }
+            c2.cancel();
+        }
+    });
+
+    let opts = ScanOptions {
+        targets,
+        target_specs: args.target.targets.clone(),
+        tcp_ports,
+        profile: args.profile,
+        tuning,
+        show_closed: args.show_closed,
+        quiet: args.quiet,
+    };
+    let rep = run_scan(ctx, opts, cancel).await;
+
+    report::write_outputs(&rep, &args.outputs)?;
+    if args.json {
+        println!("{}", report::to_json(&rep)?);
+    } else {
+        print!("{}", report::terminal::render(&rep));
+    }
+    for p in &args.outputs {
+        if !args.quiet {
+            eprintln!("Report written: {}", p.display());
+        }
+    }
+    Ok(if rep.completed { ExitCode::SUCCESS } else { ExitCode::from(130) })
 }
 
 /// Expand targets and split them by scope. Rejected targets are logged and audited.

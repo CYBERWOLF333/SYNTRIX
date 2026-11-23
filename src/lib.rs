@@ -11,4 +11,7 @@ pub mod logging;
 pub mod model;
 pub mod net;
 pub mod paths;
+pub mod pipeline;
+pub mod report;
+pub mod scan;
 pub mod scope;

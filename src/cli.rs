@@ -1,5 +1,6 @@
 //! Command-line interface definitions.
 
+use crate::config::Profile;
 use crate::net::targets::AddressFamily;
 use clap::{Args, Parser, Subcommand, ValueEnum};
 use std::path::PathBuf;
@@ -45,9 +46,59 @@ pub enum LogFormat {
 
 #[derive(Debug, Subcommand)]
 pub enum Command {
+    /// Scan targets for open ports.
+    #[command(after_help = "EXAMPLES:\n  syntrix scan 127.0.0.1\n  syntrix scan 192.168.56.10 --ports 1-10000\n  syntrix scan 192.168.56.0/24 --profile safe -o report.json -o report.md")]
+    Scan(ScanArgs),
     /// Manage and validate the engagement scope.
     #[command(subcommand)]
     Scope(ScopeCommand),
+}
+
+#[derive(Debug, Args)]
+pub struct ScanArgs {
+    #[command(flatten)]
+    pub target: TargetArgs,
+
+    /// TCP ports: list/ranges/profiles, e.g. `22,80,443`, `1-10000`, `top100`, `common`, `all`.
+    /// Default: `top100` for the safe profile, `common` otherwise.
+    #[arg(short = 'p', long, value_name = "SPEC")]
+    pub ports: Option<String>,
+
+    /// Timing/concurrency profile.
+    #[arg(long, value_enum, default_value_t = Profile::Balanced)]
+    pub profile: Profile,
+
+    /// Maximum concurrent probes (capped by the scope file).
+    #[arg(long, value_name = "N")]
+    pub concurrency: Option<usize>,
+
+    /// Initial per-probe timeout in milliseconds (adapts to measured RTT).
+    #[arg(long, value_name = "MS")]
+    pub timeout_ms: Option<u64>,
+
+    /// Maximum probes per second (capped by the scope file).
+    #[arg(long, value_name = "PPS")]
+    pub rate: Option<u32>,
+
+    /// Extra attempts for unanswered probes.
+    #[arg(long, value_name = "N")]
+    pub retries: Option<u8>,
+
+    /// Include closed and filtered ports in detailed output.
+    #[arg(long)]
+    pub show_closed: bool,
+
+    /// Write report to FILE; format from extension (.json, .md). Repeatable.
+    #[arg(short = 'o', long = "output", value_name = "FILE")]
+    pub outputs: Vec<PathBuf>,
+
+    /// Print the JSON report to stdout instead of the terminal report.
+    #[arg(long)]
+    pub json: bool,
+
+    /// No progress bar or live output.
+    #[arg(short, long)]
+    pub quiet: bool,
 }
 
 #[derive(Debug, Subcommand)]

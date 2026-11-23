@@ -124,8 +124,37 @@ pub struct HostResult {
     pub discovery: Vec<DiscoveryEvidence>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub mac_address: Option<String>,
+    /// Ports kept in detail. Open (and UDP open|filtered) ports are always kept;
+    /// closed/filtered ports only when requested (`--show-closed`).
     #[serde(default)]
     pub ports: Vec<PortResult>,
+    /// Counts of every scanned port by state, including ports not kept in detail.
+    #[serde(default)]
+    pub port_counts: PortCounts,
+}
+
+/// Per-state counters.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PortCounts {
+    pub open: usize,
+    pub closed: usize,
+    pub filtered: usize,
+    pub open_filtered: usize,
+}
+
+impl PortCounts {
+    pub fn add(&mut self, s: PortState) {
+        match s {
+            PortState::Open => self.open += 1,
+            PortState::Closed => self.closed += 1,
+            PortState::Filtered => self.filtered += 1,
+            PortState::OpenFiltered => self.open_filtered += 1,
+        }
+    }
+
+    pub fn total(&self) -> usize {
+        self.open + self.closed + self.filtered + self.open_filtered
+    }
 }
 
 impl HostResult {
@@ -138,6 +167,7 @@ impl HostResult {
             discovery: Vec::new(),
             mac_address: None,
             ports: Vec::new(),
+            port_counts: PortCounts::default(),
         }
     }
 
@@ -246,19 +276,16 @@ impl ScanReport {
         let s = &mut self.stats;
         s.hosts_targeted = self.hosts.len();
         s.hosts_up = self.hosts.iter().filter(|h| h.status == HostStatus::Up).count();
-        let ports = self.hosts.iter().flat_map(|h| h.ports.iter());
-        let (mut o, mut c, mut f, mut of) = (0, 0, 0, 0);
-        for p in ports {
-            match p.state {
-                PortState::Open => o += 1,
-                PortState::Closed => c += 1,
-                PortState::Filtered => f += 1,
-                PortState::OpenFiltered => of += 1,
-            }
+        let mut total = PortCounts::default();
+        for h in &self.hosts {
+            total.open += h.port_counts.open;
+            total.closed += h.port_counts.closed;
+            total.filtered += h.port_counts.filtered;
+            total.open_filtered += h.port_counts.open_filtered;
         }
-        s.ports_open = o;
-        s.ports_closed = c;
-        s.ports_filtered = f;
-        s.ports_open_filtered = of;
+        s.ports_open = total.open;
+        s.ports_closed = total.closed;
+        s.ports_filtered = total.filtered;
+        s.ports_open_filtered = total.open_filtered;
     }
 }
