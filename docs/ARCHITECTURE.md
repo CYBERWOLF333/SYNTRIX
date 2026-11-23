@@ -50,6 +50,7 @@ syntrix/
 │   │   └── ports.rs           # port specs and profiles
 │   ├── fingerprint/           # ENGINE 3: bounded protocol identification
 │   ├── assess/                # ENGINE 4: offline detectors and advisory matching
+│   ├── intel/                 # ENGINE 5: provider adapters, refresh state, SQLite
 │   └── report/                # scan report rendering
 │       ├── mod.rs             # format dispatch (by extension)
 │       ├── terminal.rs
@@ -61,7 +62,6 @@ Planned modules, added in later phases:
 
 | Module | Phase | Responsibility |
 |---|---|---|
-| `intel/` | 6 | Advisory metadata adapters (NVD, CISA KEV, MITRE CVE) and offline storage; normalize applicable records through `AdvisorySource` |
 | `enumerate/` | 7 | Scoped service modules for HTTP, DNS, SMB, SSH and databases, with request budgets |
 | `risk/` | 8 | Transparent prioritization using advisory severity, evidence strength and policy context |
 | `audit_local/` | 9 | Read-only local posture checks; never collects secret values |
@@ -77,7 +77,9 @@ targets ──► scope filter ──► discovery ──► TCP/UDP scan ──
            rejected                                       │
                                                terminal / JSON / Markdown
 
-saved scan JSON + validated local advisory catalog ──► assess ──► findings JSON
+official metadata ──► explicit intel update ──► SQLite ──► offline intel queries
+                                                  │ (optional read-only snapshot)
+saved scan JSON + validated local catalog ────────┴──► assess ──► findings JSON
 ```
 
 ## Scan engine
@@ -147,15 +149,31 @@ saved scan JSON + validated local advisory catalog ──► assess ──► fi
   describe observed configuration properties; version matches remain suspected.
   The versioned findings JSON records the source scan, catalog and coverage
   separately from the original port report.
-- `AdvisorySource` and `CatalogDocument` separate future source adapters from
-  the validator and matcher. Signatures are data only. See
-  [Offline vulnerability assessment](OFFLINE_ASSESSMENT.md) for the schema.
+- `AdvisorySource` and `CatalogDocument` validate local signatures. Cached
+  intelligence is optional and follows the same CPE/version validation before
+  adding suspected findings. See [Offline vulnerability assessment](OFFLINE_ASSESSMENT.md).
+
+## CVE intelligence cache
+
+- Provider-specific adapters decode official schemas into typed, attributed
+  records. Only explicit `intel update` can use the HTTPS transport; scans,
+  lookups, and assessments have no route to it.
+- SQLite keeps one record per provider ID plus CVE/alias and product indexes.
+  Versions and CVSS stay tied to their sources. Freshness, conditional request
+  validators and last completed windows are stored independently per provider.
+- Paged updates commit valid pages, but advance a high-water mark only after
+  success. Complete KEV snapshots are replaced atomically. Readers use the
+  cache offline; assessment takes a consistent read-only snapshot.
+- A simple positive NVD CPE is a candidate, not a finding until the Stage 5
+  product and version validator accepts it. KEV and citations do not promote
+  a suspected version match to confirmed. See [CVE intelligence](INTELLIGENCE.md).
 
 ## Known limitations (current phase)
 
-- Offline assessment is limited to recorded evidence and the selected catalog.
-  Banner matches cannot establish vendor backports, runtime applicability or
-  exploitation. Full NVD applicability expressions and live feeds are not implemented.
+- Offline assessment is limited to recorded evidence and cached or local advisory
+  data. Banner matches cannot establish vendor backports, runtime applicability,
+  or exploitation. Complex NVD applicability and package ecosystem versions are
+  not inferred from service banners.
 - HTTP uses HTTP/1.x over plain TCP or direct TLS. There is no HTTP/2-only,
   QUIC/HTTP/3 or STARTTLS fingerprinting, and SMB probes use direct SMB2/3
   only. Specialized client-first protocols on nonstandard ports need hints.

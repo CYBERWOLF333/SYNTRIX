@@ -119,6 +119,7 @@ impl Policy {
             evidence,
             remediation: self.remediation.into(),
             reference: None,
+            intelligence: None,
         }
     }
 }

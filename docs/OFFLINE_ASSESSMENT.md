@@ -85,10 +85,11 @@ catalog contains two vendor advisories and is not a complete or current feed.
 The CLI accepts scan files up to 64 MiB, catalogs up to 16 MiB, and errors
 rather than silently truncating at 25,000 findings.
 
-## Future advisory ingestion
+## Optional cached intelligence
 
-`AdvisorySource` is the adapter boundary. Sources can construct a normalized
-`CatalogDocument` and use the same validator before any matching. NVD,
-CISA KEV, and MITRE CVE ingestion, advisory refresh/storage, and handling of
-richer applicability metadata are separate from this stage. There are no
-exploit lookups, payloads, or executable signatures.
+Stage 6 can supplement the local catalog with cached NVD application criteria
+and provider citations. Use `assess scan.json --intel-db FILE` to opt in.
+The cache is read-only during assessment; this does not run `intel update`.
+Complex NVD applicability is not inferred, and KEV membership does not turn a
+suspected match into a confirmed one. See [CVE intelligence](INTELLIGENCE.md)
+for refresh and source coverage. There are no executable signatures.

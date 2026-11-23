@@ -1,6 +1,7 @@
 //! Versioned JSON output, independent of the scan report format.
 
 use super::catalog::AffectedRelease;
+use crate::intel::model::{Cvss, RecordStatus, Source};
 use crate::model::{ScopeSummary, ServiceProtocol, Transport};
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
@@ -57,6 +58,7 @@ pub enum FindingStatus {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Severity {
+    Unknown,
     Informational,
     Low,
     Medium,
@@ -86,6 +88,26 @@ pub struct Finding {
     pub remediation: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub reference: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub intelligence: Option<IntelligenceEvidence>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct IntelligenceEvidence {
+    /// None means no successful KEV snapshot was available for this assessment.
+    pub in_cached_kev: Option<bool>,
+    pub citations: Vec<CachedCitation>,
+    pub citations_truncated: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct CachedCitation {
+    pub source: Source,
+    pub record_id: String,
+    pub url: String,
+    pub status: RecordStatus,
+    pub modified: Option<DateTime<Utc>>,
+    pub cvss: Option<Cvss>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]

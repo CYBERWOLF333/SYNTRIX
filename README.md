@@ -18,7 +18,7 @@ listed as implemented is real, compiled, and tested; nothing is simulated.
 | 3 | Host discovery (ICMP, TCP ping, ARP table), reverse DNS, UDP scanning | ✅ done |
 | 4 | Service fingerprinting (banners, TLS, HTTP, protocol probes, confidence) | ✅ done |
 | 5 | Offline vulnerability detection and configuration checks | ✅ done |
-| 6 | Advisory-source adapters and offline intelligence storage | planned |
+| 6 | CVE intelligence: NVD, CISA KEV, CVE Program, GitHub, OSV, SQLite | ✅ done |
 | 7 | Enumeration modules (HTTP, DNS, SMB, SSH, databases) | planned |
 | 8 | Risk prioritization | planned |
 | 9 | Authorized read-only post-access audit module | planned |
@@ -62,7 +62,8 @@ Loopback works without a scope file: `syntrix scan 127.0.0.1 -p 1-1024`.
 |---|---|
 | `scan <targets>` | Host discovery, port scan (TCP and optional UDP), optional service fingerprinting |
 | `discover <targets>` | Host discovery only |
-| `assess SCAN.json` | Evaluate saved observations and a local advisory catalog; no network I/O |
+| `assess SCAN.json` | Evaluate saved observations and optional cached intelligence; no network I/O |
+| `intel update/search/lookup/kev/status` | Refresh official advisory metadata or query the SQLite cache offline |
 | `scope init/show/check` | Create, display and dry-run the engagement scope |
 
 Targets: `10.0.0.5`, `10.0.0.0/24`, `10.0.0.10-50`, `10.0.0.10-10.0.1.20`,
@@ -116,6 +117,15 @@ The bundled catalog is a small starter set, not a complete CVE feed. Use
 [offline assessment guide](docs/OFFLINE_ASSESSMENT.md) for supported CPE and
 version formats, JSON output, and coverage limitations.
 
+## Cached CVE intelligence
+
+`intel update` refreshes public advisory metadata into SQLite; `intel search`,
+`intel lookup`, `intel kev`, and `intel status` read the local cache. Pass
+`--intel-db FILE` to `assess` for optional offline enrichment and conservative
+NVD version matching. Public updates require no keys. NVD and GitHub can use
+optional environment credentials for higher limits. See the
+[intelligence guide](docs/INTELLIGENCE.md) for commands and source coverage.
+
 ## Accuracy model
 
 Every observation carries a certainty level: `Confirmed`, `Inferred` or `Uncertain`.
@@ -159,8 +169,8 @@ When a method is unavailable, it is recorded as skipped in the report.
 
 ## Audit log
 
-Invocations, rejected targets, scan start/finish and assessment summaries are
-appended as JSON lines to `~/.local/share/syntrix/audit.log` (override with
+Invocations, rejected targets, scan start/finish, assessment summaries and
+intelligence refresh outcomes are appended as JSON lines to `~/.local/share/syntrix/audit.log` (override with
 `--audit-log`).
 
 ## Testing

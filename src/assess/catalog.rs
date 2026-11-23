@@ -109,7 +109,10 @@ impl Catalog {
                 advisory.cve
             );
             ensure!(
-                advisory.severity != Severity::Informational,
+                !matches!(
+                    advisory.severity,
+                    Severity::Informational | Severity::Unknown
+                ),
                 "{} requires an advisory severity",
                 advisory.cve
             );
@@ -179,7 +182,7 @@ impl Catalog {
 }
 
 impl AffectedRelease {
-    fn compile(&self) -> Result<(String, Interval)> {
+    pub(super) fn compile(&self) -> Result<(String, Interval)> {
         ensure!(self.cpe.len() <= 256, "CPE is too long");
         let fields: Vec<_> = self.cpe.split(':').collect();
         let [

@@ -3,6 +3,7 @@
 
 pub mod catalog;
 mod identity;
+mod intelligence;
 pub mod model;
 mod policy;
 pub mod version;
@@ -37,6 +38,28 @@ trait Detector {
 }
 
 pub fn evaluate(report: &ScanReport, catalog: &Catalog) -> Result<AssessmentReport> {
+    evaluate_inner(report, catalog, None)
+}
+
+pub fn evaluate_with_intelligence(
+    report: &ScanReport,
+    catalog: &Catalog,
+    store: &crate::intel::store::Store,
+) -> Result<AssessmentReport> {
+    store.snapshot(|| {
+        evaluate_inner(
+            report,
+            catalog,
+            Some(intelligence::Intelligence::new(store)),
+        )
+    })
+}
+
+fn evaluate_inner(
+    report: &ScanReport,
+    catalog: &Catalog,
+    mut intel: Option<intelligence::Intelligence<'_>>,
+) -> Result<AssessmentReport> {
     ensure!(
         report.tool == "syntrix",
         "expected a saved SYNTRIX scan report"
@@ -97,9 +120,16 @@ pub fn evaluate(report: &ScanReport, catalog: &Catalog) -> Result<AssessmentRepo
             );
             if let Some(release) = identity::release(service) {
                 coverage.endpoints_with_comparable_release += 1;
+                let start = findings.len();
                 match_advisories(catalog, &release, &observation, &mut findings)?;
+                if let Some(intel) = &mut intel {
+                    intel.correlate(&release, &observation, &mut findings, start)?;
+                }
             }
         }
+    }
+    if let Some(intel) = &mut intel {
+        intel.annotate(&mut findings)?;
     }
     findings.sort_unstable_by(|a, b| {
         (a.endpoint.ip, a.endpoint.transport, a.endpoint.port, &a.id).cmp(&(
@@ -164,6 +194,7 @@ fn match_advisories(
             },
             remediation: advisory.remediation.clone(),
             reference: advisory.reference.clone(),
+            intelligence: None,
         });
     }
     Ok(())

@@ -2,7 +2,9 @@
 
 use crate::config::Profile;
 use crate::fingerprint::ProbeHint;
+use crate::intel::model::Source;
 use crate::net::targets::AddressFamily;
+use chrono::NaiveDate;
 use clap::{Args, Parser, Subcommand, ValueEnum};
 use std::path::PathBuf;
 
@@ -59,6 +61,8 @@ pub enum Command {
     Discover(DiscoverArgs),
     /// Assess a saved SYNTRIX scan report offline, without probing hosts.
     Assess(AssessArgs),
+    /// Refresh official advisory metadata or query the SQLite cache offline.
+    Intel(IntelArgs),
     /// Manage and validate the engagement scope.
     #[command(subcommand)]
     Scope(ScopeCommand),
@@ -177,9 +181,76 @@ pub struct AssessArgs {
     #[arg(long, value_name = "CATALOG.json")]
     pub signatures: Option<PathBuf>,
 
+    /// Supplement findings with a local intelligence cache (no downloads).
+    #[arg(long, value_name = "SQLITE")]
+    pub intel_db: Option<PathBuf>,
+
     /// Write JSON findings to a new file instead of stdout.
     #[arg(short, long, value_name = "FINDINGS.json")]
     pub output: Option<PathBuf>,
+}
+
+#[derive(Debug, Args)]
+pub struct IntelArgs {
+    /// SQLite cache file (default: SYNTRIX data directory/intelligence.sqlite3).
+    #[arg(long, global = true, value_name = "SQLITE")]
+    pub db: Option<PathBuf>,
+
+    #[command(subcommand)]
+    pub command: IntelCommand,
+}
+
+#[derive(Debug, Subcommand)]
+pub enum IntelCommand {
+    /// Refresh selected sources; respect existing checkpoints and cache freshness.
+    Update(IntelUpdateArgs),
+    /// Find a CVE and its attributions in the local cache.
+    Search { cve: String },
+    /// List cached records for an exact product, vendor:product or ecosystem:package.
+    Lookup {
+        product: String,
+        #[command(flatten)]
+        page: IntelPage,
+    },
+    /// List the cached CISA KEV catalogue.
+    Kev(IntelPage),
+    /// Report cache coverage, source checkpoints and last failures.
+    Status,
+}
+
+#[derive(Debug, Args)]
+pub struct IntelUpdateArgs {
+    /// Select providers, repeatable (default: all five).
+    #[arg(long, value_enum)]
+    pub source: Vec<Source>,
+
+    /// Refresh one CVE; with OSV alone, accepts an exact OSV ID.
+    #[arg(long, visible_alias = "cve", conflicts_with = "since")]
+    pub id: Option<String>,
+
+    /// Start the modified-date window here instead of using its checkpoint (UTC).
+    #[arg(long, value_name = "YYYY-MM-DD")]
+    pub since: Option<NaiveDate>,
+
+    /// Maximum days per NVD and GitHub modified-date window.
+    #[arg(long, default_value_t = 30, value_parser = clap::value_parser!(u32).range(1..=120))]
+    pub window_days: u32,
+
+    /// Number of stale/unchecked cached IDs per CVE Program and OSV refresh.
+    #[arg(long, default_value_t = 16, value_parser = clap::value_parser!(u32).range(1..=100))]
+    pub enrich_limit: u32,
+
+    /// Bypass freshness timers; still use conditional HTTP validators when possible.
+    #[arg(long)]
+    pub force: bool,
+}
+
+#[derive(Debug, Args)]
+pub struct IntelPage {
+    #[arg(long, default_value_t = 50, value_parser = clap::value_parser!(u32).range(1..=200))]
+    pub limit: u32,
+    #[arg(long, default_value_t = 0)]
+    pub offset: u32,
 }
 
 #[derive(Debug, Subcommand)]

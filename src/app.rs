@@ -10,6 +10,7 @@ use crate::cli::{
 };
 use crate::config::Profile;
 use crate::fingerprint::FingerprintOptions;
+use crate::intel;
 use crate::net::targets::{Target, expand_targets};
 use crate::pipeline::{ScanOptions, run_scan};
 use crate::report;
@@ -48,6 +49,16 @@ pub async fn run(cli: Cli) -> Result<ExitCode> {
     }
 
     let audit_path = cli.audit_log.clone().unwrap_or_else(AuditLog::default_path);
+    if let Command::Intel(args) = cli.command {
+        let path = args.db.unwrap_or_else(intel::default_path);
+        ensure!(
+            !same_file(&audit_path, &path),
+            "audit log must not point to the intelligence database"
+        );
+        let audit = AuditLog::open(&audit_path)?;
+        audit.event("invocation", json!({"mode":"intelligence"}));
+        return intel::run(&path, args.command, &audit).await;
+    }
     let command_line = std::env::args().collect::<Vec<_>>().join(" ");
     if let Command::Assess(args) = &cli.command {
         return assess_saved(args, &audit_path, &command_line);
@@ -73,13 +84,16 @@ pub async fn run(cli: Cli) -> Result<ExitCode> {
         Command::Scope(ScopeCommand::Check(args)) => scope_check(&ctx, &args).await,
         Command::Scan(args) => scan(&ctx, args).await,
         Command::Discover(args) => discover(&ctx, args).await,
-        Command::Assess(_) => unreachable!("handled offline above"),
+        Command::Assess(_) | Command::Intel(_) => unreachable!("handled before scan scope loading"),
     }
 }
 
 fn assess_saved(args: &AssessArgs, audit_path: &Path, command_line: &str) -> Result<ExitCode> {
     // Output is create-new; also prevent the append-only log from aliasing an input.
-    for input in std::iter::once(args.report.as_path()).chain(args.signatures.as_deref()) {
+    for input in std::iter::once(args.report.as_path())
+        .chain(args.signatures.as_deref())
+        .chain(args.intel_db.as_deref())
+    {
         ensure!(
             !same_file(audit_path, input),
             "audit log must not point to an assessment input file"
@@ -96,7 +110,12 @@ fn assess_saved(args: &AssessArgs, audit_path: &Path, command_line: &str) -> Res
         .as_deref()
         .map_or(OfflineSource::Bundled, OfflineSource::File)
         .load()?;
-    let assessment = assess::evaluate(&report, &catalog)?;
+    let assessment = if let Some(path) = &args.intel_db {
+        let store = intel::store::Store::open_read_only(path)?;
+        assess::evaluate_with_intelligence(&report, &catalog, &store)?
+    } else {
+        assess::evaluate(&report, &catalog)?
+    };
     if let Some(path) = &args.output {
         let file = File::create_new(path)
             .with_context(|| format!("creating findings file {}", path.display()))?;
