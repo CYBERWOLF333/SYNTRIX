@@ -1,0 +1,266 @@
+{
+  "retrieved": "2026-11-28",
+  "source": "NVD CVE API 2.0 (services.nvd.nist.gov/rest/json/cves/2.0)",
+  "records": {
+    "CVE-2011-2523": {
+      "nvd_status": "Modified",
+      "nvd_last_modified": "2026-06-16",
+      "cvss": {
+        "version": "3.1",
+        "vector": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H",
+        "base_score": 9.8,
+        "base_severity": "critical",
+        "authority": "nvd@nist.gov",
+        "primary": true
+      },
+      "cisa_kev_date_added": null
+    },
+    "CVE-2015-3306": {
+      "nvd_status": "Analyzed",
+      "nvd_last_modified": "2026-10-09",
+      "cvss": {
+        "version": "3.1",
+        "vector": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:C/C:H/I:H/A:H",
+        "base_score": 10.0,
+        "base_severity": "critical",
+        "authority": "134c704f-9b21-4f2e-91b3-4a467353bcc0",
+        "primary": false
+      },
+      "cisa_kev_date_added": "2026-10-08"
+    },
+    "CVE-2018-15473": {
+      "nvd_status": "Modified",
+      "nvd_last_modified": "2026-06-17",
+      "cvss": {
+        "version": "3.1",
+        "vector": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:L/I:N/A:N",
+        "base_score": 5.3,
+        "base_severity": "medium",
+        "authority": "nvd@nist.gov",
+        "primary": true
+      },
+      "cisa_kev_date_added": null
+    },
+    "CVE-2019-0211": {
+      "nvd_status": "Analyzed",
+      "nvd_last_modified": "2026-06-17",
+      "cvss": {
+        "version": "3.1",
+        "vector": "CVSS:3.1/AV:L/AC:L/PR:L/UI:N/S:U/C:H/I:H/A:H",
+        "base_score": 7.8,
+        "base_severity": "high",
+        "authority": "nvd@nist.gov",
+        "primary": true
+      },
+      "cisa_kev_date_added": "2021-11-03"
+    },
+    "CVE-2019-10149": {
+      "nvd_status": "Analyzed",
+      "nvd_last_modified": "2026-06-17",
+      "cvss": {
+        "version": "3.1",
+        "vector": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H",
+        "base_score": 9.8,
+        "base_severity": "critical",
+        "authority": "nvd@nist.gov",
+        "primary": true
+      },
+      "cisa_kev_date_added": "2022-01-10"
+    },
+    "CVE-2021-23017": {
+      "nvd_status": "Modified",
+      "nvd_last_modified": "2026-06-17",
+      "cvss": {
+        "version": "3.1",
+        "vector": "CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:H/I:H/A:L",
+        "base_score": 7.7,
+        "base_severity": "high",
+        "authority": "nvd@nist.gov",
+        "primary": true
+      },
+      "cisa_kev_date_added": null
+    },
+    "CVE-2021-40438": {
+      "nvd_status": "Analyzed",
+      "nvd_last_modified": "2026-08-06",
+      "cvss": {
+        "version": "3.1",
+        "vector": "CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:C/C:H/I:H/A:H",
+        "base_score": 9.0,
+        "base_severity": "critical",
+        "authority": "nvd@nist.gov",
+        "primary": true
+      },
+      "cisa_kev_date_added": "2021-12-01"
+    },
+    "CVE-2021-41617": {
+      "nvd_status": "Modified",
+      "nvd_last_modified": "2026-11-10",
+      "cvss": {
+        "version": "3.1",
+        "vector": "CVSS:3.1/AV:L/AC:H/PR:L/UI:N/S:U/C:H/I:H/A:H",
+        "base_score": 7.0,
+        "base_severity": "high",
+        "authority": "nvd@nist.gov",
+        "primary": true
+      },
+      "cisa_kev_date_added": null
+    },
+    "CVE-2021-41773": {
+      "nvd_status": "Analyzed",
+      "nvd_last_modified": "2026-06-17",
+      "cvss": {
+        "version": "3.1",
+        "vector": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H",
+        "base_score": 9.8,
+        "base_severity": "critical",
+        "authority": "nvd@nist.gov",
+        "primary": true
+      },
+      "cisa_kev_date_added": "2021-11-03"
+    },
+    "CVE-2021-42013": {
+      "nvd_status": "Analyzed",
+      "nvd_last_modified": "2026-06-17",
+      "cvss": {
+        "version": "3.1",
+        "vector": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H",
+        "base_score": 9.8,
+        "base_severity": "critical",
+        "authority": "nvd@nist.gov",
+        "primary": true
+      },
+      "cisa_kev_date_added": "2021-11-03"
+    },
+    "CVE-2021-44790": {
+      "nvd_status": "Analyzed",
+      "nvd_last_modified": "2026-06-17",
+      "cvss": {
+        "version": "3.1",
+        "vector": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H",
+        "base_score": 9.8,
+        "base_severity": "critical",
+        "authority": "nvd@nist.gov",
+        "primary": true
+      },
+      "cisa_kev_date_added": null
+    },
+    "CVE-2022-31813": {
+      "nvd_status": "Analyzed",
+      "nvd_last_modified": "2026-06-17",
+      "cvss": {
+        "version": "3.1",
+        "vector": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H",
+        "base_score": 9.8,
+        "base_severity": "critical",
+        "authority": "nvd@nist.gov",
+        "primary": true
+      },
+      "cisa_kev_date_added": null
+    },
+    "CVE-2022-41741": {
+      "nvd_status": "Modified",
+      "nvd_last_modified": "2026-06-17",
+      "cvss": {
+        "version": "3.1",
+        "vector": "CVSS:3.1/AV:L/AC:L/PR:L/UI:N/S:U/C:H/I:H/A:H",
+        "base_score": 7.8,
+        "base_severity": "high",
+        "authority": "nvd@nist.gov",
+        "primary": true
+      },
+      "cisa_kev_date_added": null
+    },
+    "CVE-2023-25690": {
+      "nvd_status": "Modified",
+      "nvd_last_modified": "2026-06-17",
+      "cvss": {
+        "version": "3.1",
+        "vector": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H",
+        "base_score": 9.8,
+        "base_severity": "critical",
+        "authority": "nvd@nist.gov",
+        "primary": true
+      },
+      "cisa_kev_date_added": null
+    },
+    "CVE-2023-48795": {
+      "nvd_status": "Modified",
+      "nvd_last_modified": "2026-10-15",
+      "cvss": {
+        "version": "3.1",
+        "vector": "CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:N/I:H/A:N",
+        "base_score": 5.9,
+        "base_severity": "medium",
+        "authority": "nvd@nist.gov",
+        "primary": true
+      },
+      "cisa_kev_date_added": null
+    },
+    "CVE-2024-38474": {
+      "nvd_status": "Modified",
+      "nvd_last_modified": "2026-06-17",
+      "cvss": {
+        "version": "3.1",
+        "vector": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H",
+        "base_score": 9.8,
+        "base_severity": "critical",
+        "authority": "nvd@nist.gov",
+        "primary": true
+      },
+      "cisa_kev_date_added": null
+    },
+    "CVE-2024-38476": {
+      "nvd_status": "Modified",
+      "nvd_last_modified": "2026-06-17",
+      "cvss": {
+        "version": "3.1",
+        "vector": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H",
+        "base_score": 9.8,
+        "base_severity": "critical",
+        "authority": "nvd@nist.gov",
+        "primary": true
+      },
+      "cisa_kev_date_added": null
+    },
+    "CVE-2024-6387": {
+      "nvd_status": "Modified",
+      "nvd_last_modified": "2026-11-23",
+      "cvss": {
+        "version": "3.1",
+        "vector": "CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:H/I:H/A:H",
+        "base_score": 8.1,
+        "base_severity": "high",
+        "authority": "nvd@nist.gov",
+        "primary": true
+      },
+      "cisa_kev_date_added": null
+    },
+    "CVE-2025-53020": {
+      "nvd_status": "Modified",
+      "nvd_last_modified": "2026-06-17",
+      "cvss": {
+        "version": "3.1",
+        "vector": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:N/I:N/A:H",
+        "base_score": 7.5,
+        "base_severity": "high",
+        "authority": "134c704f-9b21-4f2e-91b3-4a467353bcc0",
+        "primary": false
+      },
+      "cisa_kev_date_added": null
+    },
+    "CVE-2025-55753": {
+      "nvd_status": "Analyzed",
+      "nvd_last_modified": "2026-10-18",
+      "cvss": {
+        "version": "3.1",
+        "vector": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:N/A:N",
+        "base_score": 7.5,
+        "base_severity": "high",
+        "authority": "134c704f-9b21-4f2e-91b3-4a467353bcc0",
+        "primary": false
+      },
+      "cisa_kev_date_added": null
+    }
+  }
+}

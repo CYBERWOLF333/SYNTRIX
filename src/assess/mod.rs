@@ -255,6 +255,12 @@ fn match_advisories(
                 &format!("Catalog advisory {}", advisory.cve),
             )),
             fixed_version: advisory.fixed_version.clone(),
+            catalog_facts: Some(model::CatalogFacts {
+                cvss: advisory.cvss.clone(),
+                vendor_severity: advisory.vendor_severity.clone(),
+                cisa_kev_date_added: advisory.cisa_kev_date_added,
+                verified_on: advisory.verification.as_ref().map(|v| v.verified_on),
+            }),
         });
     }
     Ok(())

@@ -56,11 +56,11 @@ ADVISORIES = [
         HTTPD + "CVE-2025-53020", "2.4.64",
         "This concerns the HTTP/2 module. Version evidence here does not establish that HTTP/2 is enabled or that the installed package lacks a vendor fix."),
     adv("CVE-2024-38476", "Apache HTTP Server: backend response headers can trigger information disclosure, SSRF or local script execution", "critical",
-        upgrade.format("2.4.60"), [rng(T, "apache", "http_server", end_including="2.4.59")],
+        upgrade.format("2.4.60"), [rng(T, "apache", "http_server", start_including="2.4.0", end_including="2.4.59")],
         HTTPD + "CVE-2024-38476", "2.4.60",
         "Exploitation depends on a malicious or compromised backend/application emitting crafted response headers."),
     adv("CVE-2024-38474", "Apache HTTP Server mod_rewrite substitution encoding issue", "critical",
-        upgrade.format("2.4.60"), [rng(T, "apache", "http_server", end_including="2.4.59")],
+        upgrade.format("2.4.60"), [rng(T, "apache", "http_server", start_including="2.4.0", end_including="2.4.59")],
         HTTPD + "CVE-2024-38474", "2.4.60",
         "Requires RewriteRule substitutions that use backreferences or variables as the first path segment."),
     adv("CVE-2023-25690", "Apache HTTP Server mod_proxy HTTP request smuggling", "critical",
@@ -117,7 +117,8 @@ ADVISORIES = [
         "Requires the 'resolver' directive to be configured and an attacker able to spoof DNS responses."),
     adv("CVE-2022-41741", "nginx ngx_http_mp4_module memory corruption", "high",
         "Verify the installed package and its vendor security status. If affected, upgrade to nginx 1.22.1 / 1.23.2 or later, or install the vendor's fixed package.",
-        [rng(T, "f5", "nginx", start_including="1.1.3", end_excluding="1.22.1"),
+        [rng(T, "f5", "nginx", start_including="1.0.7", end_including="1.0.15"),
+         rng(T, "f5", "nginx", start_including="1.1.3", end_excluding="1.22.1"),
          rng(T, "f5", "nginx", start_including="1.23.0", end_excluding="1.23.2")],
         NGINX, "1.23.2",
         "Requires nginx built with ngx_http_mp4_module and the 'mp4' directive enabled for attacker-supplied files."),
@@ -128,7 +129,7 @@ ADVISORIES = [
         "Remote exploitation in default configurations may require keeping a connection open for several days; some non-default configurations are exploitable quickly."),
     adv("CVE-2011-2523", "vsftpd 2.3.4 distributed with a malicious backdoor", "critical",
         "Treat the host as potentially compromised. Rebuild vsftpd from a verified source release or vendor package and investigate the system.",
-        [exact(T, "beasts", "vsftpd", "2.3.4")],
+        [exact(T, "vsftpd_project", "vsftpd", "2.3.4")],
         "https://nvd.nist.gov/vuln/detail/CVE-2011-2523", None,
         "Only the tampered 2.3.4 source archive distributed in mid-2011 contained the backdoor; legitimate 2.3.4 builds and distribution packages are not affected."),
     adv("CVE-2015-3306", "ProFTPD mod_copy unauthenticated file copy", "critical",
@@ -138,8 +139,112 @@ ADVISORIES = [
         "Requires the mod_copy module to be loaded (it is in many default builds)."),
 ]
 
-doc = {"schema_version": 1, "id": "syntrix-curated", "revision": "2026.11.28", "advisories": ADVISORIES}
+SNAPSHOT = json.load(open("tools/nvd_snapshot.json"))
+AUTHORITIES = {"nvd@nist.gov": "NIST NVD", "134c704f-9b21-4f2e-91b3-4a467353bcc0": "CISA-ADP"}
+
+# Vendor rating, extra vendor sources, and documented caveats per CVE.
+VERIFY = {
+    "CVE-2025-55753": ("low", [HTTPD + "CVE-2025-55753"],
+        "Apache rates this 'low'; NVD shows only a CISA-ADP CVSS 3.1 score of 7.5 (High). Catalog severity follows CVSS."),
+    "CVE-2025-53020": ("moderate", [HTTPD + "CVE-2025-53020"],
+        "Apache rates this 'moderate'; NVD shows only a CISA-ADP CVSS 3.1 score of 7.5 (High). Catalog severity follows CVSS."),
+    "CVE-2024-38476": ("important", [HTTPD + "CVE-2024-38476"],
+        "Apache rates this 'important'; NIST CVSS 3.1 is 9.8. Range 2.4.0-2.4.59 agrees between vendor and NVD."),
+    "CVE-2024-38474": ("important", [HTTPD + "CVE-2024-38474"],
+        "Apache rates this 'important'; NIST CVSS 3.1 is 9.8 while the Apache CNA scores 8.1. Catalog uses the NIST primary score."),
+    "CVE-2023-25690": ("important", [HTTPD + "CVE-2023-25690"], None),
+    "CVE-2022-31813": ("low", [HTTPD + "CVE-2022-31813"],
+        "Large disagreement: Apache rates this 'low'; NIST CVSS 3.1 is 9.8. Impact depends on the origin server trusting X-Forwarded-* headers."),
+    "CVE-2021-44790": ("important", [HTTPD + "CVE-2021-44790"], None),
+    "CVE-2021-42013": ("critical", [HTTPD + "CVE-2021-42013"],
+        "NVD lists exact versions 2.4.49 and 2.4.50; equivalent to the catalog range."),
+    "CVE-2021-41773": ("critical", [HTTPD + "CVE-2021-41773"],
+        "Corrected from 'high' to 'critical': NIST CVSS 3.1 is 9.8 (the Apache CNA score is 7.5) and Apache rates it critical."),
+    "CVE-2021-40438": ("important", [HTTPD + "CVE-2021-40438"], None),
+    "CVE-2019-0211": ("important", [HTTPD + "CVE-2019-0211"],
+        "Apache lists the individual affected releases 2.4.17-2.4.38; unreleased numbers in between do not matter for matching."),
+    "CVE-2024-6387": (None, ["https://www.openssh.com/txt/release-9.8", "https://www.qualys.com/2024/07/01/cve-2024-6387/regresshion.txt"],
+        "OpenSSH: portable 8.5p1-9.7p1 inclusive are affected; Qualys and NVD also list versions before 4.4p1. NVD's CPE configuration is irregular (it lists 8.6 through 9.8 using OpenBSD-native version numbers); the catalog follows the vendor's portable numbering, so 9.8p1 is not matched."),
+    "CVE-2023-48795": (None, ["https://www.openssh.com/txt/release-9.6", "https://terrapin-attack.com/"],
+        "NVD also lists ProFTPD <= 1.3.8b (mod_sftp). That is not applied: SYNTRIX identifies ProFTPD from the FTP greeting, which does not show mod_sftp."),
+    "CVE-2021-41617": (None, ["https://www.openssh.com/txt/release-8.8"], None),
+    "CVE-2018-15473": (None, ["https://www.openssh.com/txt/release-7.8"],
+        "NVD says 'through 7.7'; the OpenSSH 7.8 release notes do not list it as a security fix. The catalog treats 7.8p1 as the first fixed portable release, matching NVD's boundary."),
+    "CVE-2021-23017": (None, [NGINX], None),
+    "CVE-2022-41741": (None, [NGINX],
+        "nginx.org lists 1.0.7-1.0.15 and 1.1.3-1.23.1 as vulnerable (1.22.1+ and 1.23.2+ fixed). NVD's configuration omits 1.0.7-1.0.15; the catalog follows the vendor."),
+    "CVE-2019-10149": (None, ["https://www.exim.org/static/doc/security/CVE-2019-10149.txt"], None),
+    "CVE-2011-2523": (None, ["https://www.openwall.com/lists/oss-security/2011/07/11/5"],
+        "Only the tampered 2.3.4 archive (distributed around 2011-06-30 to 2011-07-03) was backdoored, so a 2.3.4 banner is not proof of compromise. NVD's CPE vendor is vsftpd_project. No fixed version applies."),
+    "CVE-2015-3306": (None, ["https://raw.githubusercontent.com/proftpd/proftpd/v1.3.5a/NEWS"],
+        "Fixed in 1.3.5a (ProFTPD Bug 4169). NVD has no NIST v3 score; CVSS 10.0 is the CISA-ADP score."),
+}
+
+for a in ADVISORIES:
+    snap = SNAPSHOT["records"][a["cve"]]
+    c = snap["cvss"]
+    a["severity"] = c["base_severity"]
+    a["cvss"] = {
+        "version": c["version"], "vector": c["vector"], "base_score": c["base_score"],
+        "authority": AUTHORITIES.get(c["authority"], c["authority"]), "primary": c["primary"],
+    }
+    vendor, sources, notes = VERIFY[a["cve"]]
+    if vendor:
+        a["vendor_severity"] = vendor
+    if snap["cisa_kev_date_added"]:
+        a["cisa_kev_date_added"] = snap["cisa_kev_date_added"]
+    v = {"verified_on": SNAPSHOT["retrieved"],
+         "sources": [f"https://nvd.nist.gov/vuln/detail/{a['cve']}"] + sources}
+    if notes:
+        v["notes"] = notes
+    a["verification"] = v
+
+doc = {"schema_version": 1, "id": "syntrix-curated", "revision": "2026.11.28-verified", "advisories": ADVISORIES}
 with open("data/advisories.json", "w") as f:
     json.dump(doc, f, indent=2, ensure_ascii=False)
     f.write("\n")
 print(f"wrote {len(ADVISORIES)} advisories")
+
+# Human-readable verification record, generated from the same data.
+lines = [
+    "# Bundled catalog: sources and verification",
+    "",
+    f"Generated by `tools/gen_catalog.py` from `tools/nvd_snapshot.json` (NVD CVE API 2.0, retrieved {SNAPSHOT['retrieved']}).",
+    "Do not edit by hand. To refresh: re-fetch the NVD records, update the snapshot, rerun the script.",
+    "",
+    "Severity policy: `severity` is the CVSS v3.x qualitative rating shown by NVD, preferring the NIST primary",
+    "score and otherwise the secondary (CNA or CISA-ADP) score. The vendor's own rating is kept separately",
+    "because it often differs. The loader rejects an entry whose severity disagrees with its CVSS score.",
+    "Version-only matches are never reported as confirmed; see docs/OFFLINE_ASSESSMENT.md.",
+    "",
+    "| CVE | Affected (catalog) | Fixed | CVSS (source) | Vendor rating | CISA KEV |",
+    "|---|---|---|---|---|---|",
+]
+for a in ADVISORIES:
+    ranges = []
+    for x in a["affected"]:
+        f = x["cpe"].split(":")
+        r = x.get("version_range")
+        if not r:
+            ranges.append(f"{f[4]} {f[5]}{'' if f[6] == '*' else f[6]}")
+        else:
+            lo = (f"{r['start_including']} ≤ " if "start_including" in r else "")
+            hi = (f" ≤ {r['end_including']}" if "end_including" in r else f" < {r['end_excluding']}" if "end_excluding" in r else "")
+            ranges.append(f"{f[4]} {lo}v{hi}")
+    c = a["cvss"]
+    lines.append(
+        f"| {a['cve']} | {'; '.join(ranges)} | {a.get('fixed_version', '—')} | {c['base_score']} {a['severity']} ({c['authority']}) "
+        f"| {a.get('vendor_severity', '—')} | {a.get('cisa_kev_date_added', '—')} |"
+    )
+lines += ["", "## Sources and notes per entry", ""]
+for a in ADVISORIES:
+    v = a["verification"]
+    lines.append(f"### {a['cve']}: {a['title']}")
+    lines.append("")
+    lines += [f"- {u}" for u in v["sources"]]
+    if v.get("notes"):
+        lines += ["", f"**Note:** {v['notes']}"]
+    lines.append("")
+with open("docs/CATALOG_SOURCES.md", "w") as f:
+    f.write("\n".join(lines))
+print("wrote docs/CATALOG_SOURCES.md")

@@ -229,7 +229,7 @@ fn ftp_greeting(banner: &str) -> Option<(&'static str, &str)> {
     let text = banner.strip_prefix("220")?.trim_start_matches([' ', '-']);
     if let Some(inner) = text.strip_prefix("(vsFTPd ") {
         let version = inner.strip_suffix(')')?;
-        return Some(("beasts:vsftpd", version));
+        return Some(("vsftpd_project:vsftpd", version));
     }
     if let Some(rest) = text.strip_prefix("ProFTPD ") {
         let (version, tail) = rest.split_once(' ')?;
@@ -375,7 +375,10 @@ mod tests {
         let mut ftp = ServiceFingerprint::observed(ServiceProtocol::Ftp, 95, "test response");
         ftp.banner = Some("220 (vsFTPd 2.3.4)".into());
         let r = release(&ftp).unwrap();
-        assert_eq!((r.product_key, r.version_text), ("beasts:vsftpd", "2.3.4"));
+        assert_eq!(
+            (r.product_key, r.version_text),
+            ("vsftpd_project:vsftpd", "2.3.4")
+        );
         ftp.banner = Some("220 ProFTPD 1.3.5 Server (Debian) [::ffff:10.0.0.5]".into());
         assert_eq!(release(&ftp).unwrap().product_key, "proftpd:proftpd");
         for banner in [

@@ -88,6 +88,7 @@ impl<'a> Intelligence<'a> {
                 intelligence:None,
                 explanation:Some(super::explain(release,&criterion,&format!("Cached NVD record {}",candidate.cve))),
                 fixed_version:candidate.fixed.clone(),
+                catalog_facts:None,
             });
         }
         Ok(())

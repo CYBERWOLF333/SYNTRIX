@@ -1,12 +1,12 @@
 {
   "schema_version": 1,
   "id": "syntrix-curated",
-  "revision": "2026.11.28",
+  "revision": "2026.11.28-verified",
   "advisories": [
     {
       "cve": "CVE-2025-55753",
       "title": "Apache HTTP Server ACME certificate renewal advisory",
-      "severity": "low",
+      "severity": "high",
       "reference": "https://httpd.apache.org/security/vulnerabilities_24.html#CVE-2025-55753",
       "remediation": "Verify the installed package and its vendor security status. If affected, upgrade to upstream 2.4.66 or later, or install the vendor's fixed package.",
       "affected": [
@@ -23,12 +23,28 @@
         "https://nvd.nist.gov/vuln/detail/CVE-2025-55753"
       ],
       "applicability_note": "The vendor advisory concerns automatic certificate renewal with mod_md. Module use and installed package fixes are not verified by an HTTP fingerprint.",
-      "fixed_version": "2.4.66"
+      "fixed_version": "2.4.66",
+      "cvss": {
+        "version": "3.1",
+        "vector": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:N/A:N",
+        "base_score": 7.5,
+        "authority": "CISA-ADP",
+        "primary": false
+      },
+      "vendor_severity": "low",
+      "verification": {
+        "verified_on": "2026-11-28",
+        "sources": [
+          "https://nvd.nist.gov/vuln/detail/CVE-2025-55753",
+          "https://httpd.apache.org/security/vulnerabilities_24.html#CVE-2025-55753"
+        ],
+        "notes": "Apache rates this 'low'; NVD shows only a CISA-ADP CVSS 3.1 score of 7.5 (High). Catalog severity follows CVSS."
+      }
     },
     {
       "cve": "CVE-2025-53020",
       "title": "Apache HTTP Server HTTP/2 availability advisory",
-      "severity": "medium",
+      "severity": "high",
       "reference": "https://httpd.apache.org/security/vulnerabilities_24.html#CVE-2025-53020",
       "remediation": "Verify the installed package and its vendor security status. If affected, upgrade to upstream 2.4.64 or later, or install the vendor's fixed package.",
       "affected": [
@@ -45,7 +61,23 @@
         "https://nvd.nist.gov/vuln/detail/CVE-2025-53020"
       ],
       "applicability_note": "This concerns the HTTP/2 module. Version evidence here does not establish that HTTP/2 is enabled or that the installed package lacks a vendor fix.",
-      "fixed_version": "2.4.64"
+      "fixed_version": "2.4.64",
+      "cvss": {
+        "version": "3.1",
+        "vector": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:N/I:N/A:H",
+        "base_score": 7.5,
+        "authority": "CISA-ADP",
+        "primary": false
+      },
+      "vendor_severity": "moderate",
+      "verification": {
+        "verified_on": "2026-11-28",
+        "sources": [
+          "https://nvd.nist.gov/vuln/detail/CVE-2025-53020",
+          "https://httpd.apache.org/security/vulnerabilities_24.html#CVE-2025-53020"
+        ],
+        "notes": "Apache rates this 'moderate'; NVD shows only a CISA-ADP CVSS 3.1 score of 7.5 (High). Catalog severity follows CVSS."
+      }
     },
     {
       "cve": "CVE-2024-38476",
@@ -58,6 +90,7 @@
           "cpe": "cpe:2.3:a:apache:http_server:*:*:*:*:*:*:*:*",
           "version_scheme": "dotted_triplet",
           "version_range": {
+            "start_including": "2.4.0",
             "end_including": "2.4.59"
           }
         }
@@ -66,7 +99,23 @@
         "https://nvd.nist.gov/vuln/detail/CVE-2024-38476"
       ],
       "applicability_note": "Exploitation depends on a malicious or compromised backend/application emitting crafted response headers.",
-      "fixed_version": "2.4.60"
+      "fixed_version": "2.4.60",
+      "cvss": {
+        "version": "3.1",
+        "vector": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H",
+        "base_score": 9.8,
+        "authority": "NIST NVD",
+        "primary": true
+      },
+      "vendor_severity": "important",
+      "verification": {
+        "verified_on": "2026-11-28",
+        "sources": [
+          "https://nvd.nist.gov/vuln/detail/CVE-2024-38476",
+          "https://httpd.apache.org/security/vulnerabilities_24.html#CVE-2024-38476"
+        ],
+        "notes": "Apache rates this 'important'; NIST CVSS 3.1 is 9.8. Range 2.4.0-2.4.59 agrees between vendor and NVD."
+      }
     },
     {
       "cve": "CVE-2024-38474",
@@ -79,6 +128,7 @@
           "cpe": "cpe:2.3:a:apache:http_server:*:*:*:*:*:*:*:*",
           "version_scheme": "dotted_triplet",
           "version_range": {
+            "start_including": "2.4.0",
             "end_including": "2.4.59"
           }
         }
@@ -87,7 +137,23 @@
         "https://nvd.nist.gov/vuln/detail/CVE-2024-38474"
       ],
       "applicability_note": "Requires RewriteRule substitutions that use backreferences or variables as the first path segment.",
-      "fixed_version": "2.4.60"
+      "fixed_version": "2.4.60",
+      "cvss": {
+        "version": "3.1",
+        "vector": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H",
+        "base_score": 9.8,
+        "authority": "NIST NVD",
+        "primary": true
+      },
+      "vendor_severity": "important",
+      "verification": {
+        "verified_on": "2026-11-28",
+        "sources": [
+          "https://nvd.nist.gov/vuln/detail/CVE-2024-38474",
+          "https://httpd.apache.org/security/vulnerabilities_24.html#CVE-2024-38474"
+        ],
+        "notes": "Apache rates this 'important'; NIST CVSS 3.1 is 9.8 while the Apache CNA scores 8.1. Catalog uses the NIST primary score."
+      }
     },
     {
       "cve": "CVE-2023-25690",
@@ -109,7 +175,22 @@
         "https://nvd.nist.gov/vuln/detail/CVE-2023-25690"
       ],
       "applicability_note": "Requires mod_proxy with a RewriteRule or ProxyPassMatch that re-inserts user-supplied URL data into the proxied request.",
-      "fixed_version": "2.4.56"
+      "fixed_version": "2.4.56",
+      "cvss": {
+        "version": "3.1",
+        "vector": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H",
+        "base_score": 9.8,
+        "authority": "NIST NVD",
+        "primary": true
+      },
+      "vendor_severity": "important",
+      "verification": {
+        "verified_on": "2026-11-28",
+        "sources": [
+          "https://nvd.nist.gov/vuln/detail/CVE-2023-25690",
+          "https://httpd.apache.org/security/vulnerabilities_24.html#CVE-2023-25690"
+        ]
+      }
     },
     {
       "cve": "CVE-2022-31813",
@@ -130,7 +211,23 @@
         "https://nvd.nist.gov/vuln/detail/CVE-2022-31813"
       ],
       "applicability_note": "Requires mod_proxy and a backend that relies on X-Forwarded-* headers for authentication or authorization.",
-      "fixed_version": "2.4.54"
+      "fixed_version": "2.4.54",
+      "cvss": {
+        "version": "3.1",
+        "vector": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H",
+        "base_score": 9.8,
+        "authority": "NIST NVD",
+        "primary": true
+      },
+      "vendor_severity": "low",
+      "verification": {
+        "verified_on": "2026-11-28",
+        "sources": [
+          "https://nvd.nist.gov/vuln/detail/CVE-2022-31813",
+          "https://httpd.apache.org/security/vulnerabilities_24.html#CVE-2022-31813"
+        ],
+        "notes": "Large disagreement: Apache rates this 'low'; NIST CVSS 3.1 is 9.8. Impact depends on the origin server trusting X-Forwarded-* headers."
+      }
     },
     {
       "cve": "CVE-2021-44790",
@@ -151,7 +248,22 @@
         "https://nvd.nist.gov/vuln/detail/CVE-2021-44790"
       ],
       "applicability_note": "Requires mod_lua with a script that calls r:parsebody().",
-      "fixed_version": "2.4.52"
+      "fixed_version": "2.4.52",
+      "cvss": {
+        "version": "3.1",
+        "vector": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H",
+        "base_score": 9.8,
+        "authority": "NIST NVD",
+        "primary": true
+      },
+      "vendor_severity": "important",
+      "verification": {
+        "verified_on": "2026-11-28",
+        "sources": [
+          "https://nvd.nist.gov/vuln/detail/CVE-2021-44790",
+          "https://httpd.apache.org/security/vulnerabilities_24.html#CVE-2021-44790"
+        ]
+      }
     },
     {
       "cve": "CVE-2021-42013",
@@ -173,12 +285,29 @@
         "https://nvd.nist.gov/vuln/detail/CVE-2021-42013"
       ],
       "applicability_note": "Requires directories outside the document root that are not protected by 'Require all denied'; code execution additionally requires CGI scripts enabled for aliased paths.",
-      "fixed_version": "2.4.51"
+      "fixed_version": "2.4.51",
+      "cvss": {
+        "version": "3.1",
+        "vector": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H",
+        "base_score": 9.8,
+        "authority": "NIST NVD",
+        "primary": true
+      },
+      "vendor_severity": "critical",
+      "cisa_kev_date_added": "2021-11-03",
+      "verification": {
+        "verified_on": "2026-11-28",
+        "sources": [
+          "https://nvd.nist.gov/vuln/detail/CVE-2021-42013",
+          "https://httpd.apache.org/security/vulnerabilities_24.html#CVE-2021-42013"
+        ],
+        "notes": "NVD lists exact versions 2.4.49 and 2.4.50; equivalent to the catalog range."
+      }
     },
     {
       "cve": "CVE-2021-41773",
       "title": "Apache HTTP Server 2.4.49 path traversal and file disclosure",
-      "severity": "high",
+      "severity": "critical",
       "reference": "https://httpd.apache.org/security/vulnerabilities_24.html#CVE-2021-41773",
       "remediation": "Verify the installed package and its vendor security status. If affected, upgrade to upstream 2.4.51 or later, or install the vendor's fixed package.",
       "affected": [
@@ -191,7 +320,24 @@
         "https://nvd.nist.gov/vuln/detail/CVE-2021-41773"
       ],
       "applicability_note": "Requires files outside the document root that are not protected by 'Require all denied'.",
-      "fixed_version": "2.4.51"
+      "fixed_version": "2.4.51",
+      "cvss": {
+        "version": "3.1",
+        "vector": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H",
+        "base_score": 9.8,
+        "authority": "NIST NVD",
+        "primary": true
+      },
+      "vendor_severity": "critical",
+      "cisa_kev_date_added": "2021-11-03",
+      "verification": {
+        "verified_on": "2026-11-28",
+        "sources": [
+          "https://nvd.nist.gov/vuln/detail/CVE-2021-41773",
+          "https://httpd.apache.org/security/vulnerabilities_24.html#CVE-2021-41773"
+        ],
+        "notes": "Corrected from 'high' to 'critical': NIST CVSS 3.1 is 9.8 (the Apache CNA score is 7.5) and Apache rates it critical."
+      }
     },
     {
       "cve": "CVE-2021-40438",
@@ -212,7 +358,23 @@
         "https://nvd.nist.gov/vuln/detail/CVE-2021-40438"
       ],
       "applicability_note": "Requires mod_proxy to be enabled.",
-      "fixed_version": "2.4.49"
+      "fixed_version": "2.4.49",
+      "cvss": {
+        "version": "3.1",
+        "vector": "CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:C/C:H/I:H/A:H",
+        "base_score": 9.0,
+        "authority": "NIST NVD",
+        "primary": true
+      },
+      "vendor_severity": "important",
+      "cisa_kev_date_added": "2021-12-01",
+      "verification": {
+        "verified_on": "2026-11-28",
+        "sources": [
+          "https://nvd.nist.gov/vuln/detail/CVE-2021-40438",
+          "https://httpd.apache.org/security/vulnerabilities_24.html#CVE-2021-40438"
+        ]
+      }
     },
     {
       "cve": "CVE-2019-0211",
@@ -234,7 +396,24 @@
         "https://nvd.nist.gov/vuln/detail/CVE-2019-0211"
       ],
       "applicability_note": "Requires an attacker able to execute code in a child process (e.g. a CGI or mod_php script) on Unix MPMs event, worker or prefork.",
-      "fixed_version": "2.4.39"
+      "fixed_version": "2.4.39",
+      "cvss": {
+        "version": "3.1",
+        "vector": "CVSS:3.1/AV:L/AC:L/PR:L/UI:N/S:U/C:H/I:H/A:H",
+        "base_score": 7.8,
+        "authority": "NIST NVD",
+        "primary": true
+      },
+      "vendor_severity": "important",
+      "cisa_kev_date_added": "2021-11-03",
+      "verification": {
+        "verified_on": "2026-11-28",
+        "sources": [
+          "https://nvd.nist.gov/vuln/detail/CVE-2019-0211",
+          "https://httpd.apache.org/security/vulnerabilities_24.html#CVE-2019-0211"
+        ],
+        "notes": "Apache lists the individual affected releases 2.4.17-2.4.38; unreleased numbers in between do not matter for matching."
+      }
     },
     {
       "cve": "CVE-2024-6387",
@@ -263,7 +442,23 @@
         "https://nvd.nist.gov/vuln/detail/CVE-2024-6387"
       ],
       "applicability_note": "Affects glibc-based Linux sshd builds; practical exploitation is timing-dependent. Setting LoginGraceTime 0 mitigates RCE at the cost of a denial-of-service risk.",
-      "fixed_version": "9.8p1"
+      "fixed_version": "9.8p1",
+      "cvss": {
+        "version": "3.1",
+        "vector": "CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:H/I:H/A:H",
+        "base_score": 8.1,
+        "authority": "NIST NVD",
+        "primary": true
+      },
+      "verification": {
+        "verified_on": "2026-11-28",
+        "sources": [
+          "https://nvd.nist.gov/vuln/detail/CVE-2024-6387",
+          "https://www.openssh.com/txt/release-9.8",
+          "https://www.qualys.com/2024/07/01/cve-2024-6387/regresshion.txt"
+        ],
+        "notes": "OpenSSH: portable 8.5p1-9.7p1 inclusive are affected; Qualys and NVD also list versions before 4.4p1. NVD's CPE configuration is irregular (it lists 8.6 through 9.8 using OpenBSD-native version numbers); the catalog follows the vendor's portable numbering, so 9.8p1 is not matched."
+      }
     },
     {
       "cve": "CVE-2023-48795",
@@ -284,7 +479,23 @@
         "https://nvd.nist.gov/vuln/detail/CVE-2023-48795"
       ],
       "applicability_note": "Requires the chacha20-poly1305@openssh.com cipher or an Encrypt-then-MAC mode to be negotiated, and an on-path attacker.",
-      "fixed_version": "9.6p1"
+      "fixed_version": "9.6p1",
+      "cvss": {
+        "version": "3.1",
+        "vector": "CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:N/I:H/A:N",
+        "base_score": 5.9,
+        "authority": "NIST NVD",
+        "primary": true
+      },
+      "verification": {
+        "verified_on": "2026-11-28",
+        "sources": [
+          "https://nvd.nist.gov/vuln/detail/CVE-2023-48795",
+          "https://www.openssh.com/txt/release-9.6",
+          "https://terrapin-attack.com/"
+        ],
+        "notes": "NVD also lists ProFTPD <= 1.3.8b (mod_sftp). That is not applied: SYNTRIX identifies ProFTPD from the FTP greeting, which does not show mod_sftp."
+      }
     },
     {
       "cve": "CVE-2021-41617",
@@ -306,7 +517,21 @@
         "https://nvd.nist.gov/vuln/detail/CVE-2021-41617"
       ],
       "applicability_note": "Requires a non-default AuthorizedKeysCommand or AuthorizedPrincipalsCommand configured to run as a different user.",
-      "fixed_version": "8.8p1"
+      "fixed_version": "8.8p1",
+      "cvss": {
+        "version": "3.1",
+        "vector": "CVSS:3.1/AV:L/AC:H/PR:L/UI:N/S:U/C:H/I:H/A:H",
+        "base_score": 7.0,
+        "authority": "NIST NVD",
+        "primary": true
+      },
+      "verification": {
+        "verified_on": "2026-11-28",
+        "sources": [
+          "https://nvd.nist.gov/vuln/detail/CVE-2021-41617",
+          "https://www.openssh.com/txt/release-8.8"
+        ]
+      }
     },
     {
       "cve": "CVE-2018-15473",
@@ -326,7 +551,22 @@
       "references": [
         "https://nvd.nist.gov/vuln/detail/CVE-2018-15473"
       ],
-      "fixed_version": "7.8p1"
+      "fixed_version": "7.8p1",
+      "cvss": {
+        "version": "3.1",
+        "vector": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:L/I:N/A:N",
+        "base_score": 5.3,
+        "authority": "NIST NVD",
+        "primary": true
+      },
+      "verification": {
+        "verified_on": "2026-11-28",
+        "sources": [
+          "https://nvd.nist.gov/vuln/detail/CVE-2018-15473",
+          "https://www.openssh.com/txt/release-7.8"
+        ],
+        "notes": "NVD says 'through 7.7'; the OpenSSH 7.8 release notes do not list it as a security fix. The catalog treats 7.8p1 as the first fixed portable release, matching NVD's boundary."
+      }
     },
     {
       "cve": "CVE-2021-23017",
@@ -348,7 +588,21 @@
         "https://nvd.nist.gov/vuln/detail/CVE-2021-23017"
       ],
       "applicability_note": "Requires the 'resolver' directive to be configured and an attacker able to spoof DNS responses.",
-      "fixed_version": "1.20.1"
+      "fixed_version": "1.20.1",
+      "cvss": {
+        "version": "3.1",
+        "vector": "CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:H/I:H/A:L",
+        "base_score": 7.7,
+        "authority": "NIST NVD",
+        "primary": true
+      },
+      "verification": {
+        "verified_on": "2026-11-28",
+        "sources": [
+          "https://nvd.nist.gov/vuln/detail/CVE-2021-23017",
+          "https://nginx.org/en/security_advisories.html"
+        ]
+      }
     },
     {
       "cve": "CVE-2022-41741",
@@ -357,6 +611,14 @@
       "reference": "https://nginx.org/en/security_advisories.html",
       "remediation": "Verify the installed package and its vendor security status. If affected, upgrade to nginx 1.22.1 / 1.23.2 or later, or install the vendor's fixed package.",
       "affected": [
+        {
+          "cpe": "cpe:2.3:a:f5:nginx:*:*:*:*:*:*:*:*",
+          "version_scheme": "dotted_triplet",
+          "version_range": {
+            "start_including": "1.0.7",
+            "end_including": "1.0.15"
+          }
+        },
         {
           "cpe": "cpe:2.3:a:f5:nginx:*:*:*:*:*:*:*:*",
           "version_scheme": "dotted_triplet",
@@ -378,7 +640,22 @@
         "https://nvd.nist.gov/vuln/detail/CVE-2022-41741"
       ],
       "applicability_note": "Requires nginx built with ngx_http_mp4_module and the 'mp4' directive enabled for attacker-supplied files.",
-      "fixed_version": "1.23.2"
+      "fixed_version": "1.23.2",
+      "cvss": {
+        "version": "3.1",
+        "vector": "CVSS:3.1/AV:L/AC:L/PR:L/UI:N/S:U/C:H/I:H/A:H",
+        "base_score": 7.8,
+        "authority": "NIST NVD",
+        "primary": true
+      },
+      "verification": {
+        "verified_on": "2026-11-28",
+        "sources": [
+          "https://nvd.nist.gov/vuln/detail/CVE-2022-41741",
+          "https://nginx.org/en/security_advisories.html"
+        ],
+        "notes": "nginx.org lists 1.0.7-1.0.15 and 1.1.3-1.23.1 as vulnerable (1.22.1+ and 1.23.2+ fixed). NVD's configuration omits 1.0.7-1.0.15; the catalog follows the vendor."
+      }
     },
     {
       "cve": "CVE-2019-10149",
@@ -400,7 +677,22 @@
         "https://nvd.nist.gov/vuln/detail/CVE-2019-10149"
       ],
       "applicability_note": "Remote exploitation in default configurations may require keeping a connection open for several days; some non-default configurations are exploitable quickly.",
-      "fixed_version": "4.92"
+      "fixed_version": "4.92",
+      "cvss": {
+        "version": "3.1",
+        "vector": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H",
+        "base_score": 9.8,
+        "authority": "NIST NVD",
+        "primary": true
+      },
+      "cisa_kev_date_added": "2022-01-10",
+      "verification": {
+        "verified_on": "2026-11-28",
+        "sources": [
+          "https://nvd.nist.gov/vuln/detail/CVE-2019-10149",
+          "https://www.exim.org/static/doc/security/CVE-2019-10149.txt"
+        ]
+      }
     },
     {
       "cve": "CVE-2011-2523",
@@ -410,14 +702,29 @@
       "remediation": "Treat the host as potentially compromised. Rebuild vsftpd from a verified source release or vendor package and investigate the system.",
       "affected": [
         {
-          "cpe": "cpe:2.3:a:beasts:vsftpd:2.3.4:*:*:*:*:*:*:*",
+          "cpe": "cpe:2.3:a:vsftpd_project:vsftpd:2.3.4:*:*:*:*:*:*:*",
           "version_scheme": "dotted_triplet"
         }
       ],
       "references": [
         "https://nvd.nist.gov/vuln/detail/CVE-2011-2523"
       ],
-      "applicability_note": "Only the tampered 2.3.4 source archive distributed in mid-2011 contained the backdoor; legitimate 2.3.4 builds and distribution packages are not affected."
+      "applicability_note": "Only the tampered 2.3.4 source archive distributed in mid-2011 contained the backdoor; legitimate 2.3.4 builds and distribution packages are not affected.",
+      "cvss": {
+        "version": "3.1",
+        "vector": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H",
+        "base_score": 9.8,
+        "authority": "NIST NVD",
+        "primary": true
+      },
+      "verification": {
+        "verified_on": "2026-11-28",
+        "sources": [
+          "https://nvd.nist.gov/vuln/detail/CVE-2011-2523",
+          "https://www.openwall.com/lists/oss-security/2011/07/11/5"
+        ],
+        "notes": "Only the tampered 2.3.4 archive (distributed around 2011-06-30 to 2011-07-03) was backdoored, so a 2.3.4 banner is not proof of compromise. NVD's CPE vendor is vsftpd_project. No fixed version applies."
+      }
     },
     {
       "cve": "CVE-2015-3306",
@@ -435,7 +742,23 @@
         "https://nvd.nist.gov/vuln/detail/CVE-2015-3306"
       ],
       "applicability_note": "Requires the mod_copy module to be loaded (it is in many default builds).",
-      "fixed_version": "1.3.5a"
+      "fixed_version": "1.3.5a",
+      "cvss": {
+        "version": "3.1",
+        "vector": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:C/C:H/I:H/A:H",
+        "base_score": 10.0,
+        "authority": "CISA-ADP",
+        "primary": false
+      },
+      "cisa_kev_date_added": "2026-10-08",
+      "verification": {
+        "verified_on": "2026-11-28",
+        "sources": [
+          "https://nvd.nist.gov/vuln/detail/CVE-2015-3306",
+          "https://raw.githubusercontent.com/proftpd/proftpd/v1.3.5a/NEWS"
+        ],
+        "notes": "Fixed in 1.3.5a (ProFTPD Bug 4169). NVD has no NIST v3 score; CVSS 10.0 is the CISA-ADP score."
+      }
     }
   ]
 }

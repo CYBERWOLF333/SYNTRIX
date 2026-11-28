@@ -169,6 +169,23 @@ pub struct Finding {
     /// First upstream release that fixes the issue, when the advisory records it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub fixed_version: Option<String>,
+    /// Verified advisory metadata carried by the curated catalog (offline).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub catalog_facts: Option<CatalogFacts>,
+}
+
+/// Snapshot facts from a verified catalog entry. Live intelligence-cache data,
+/// when available, takes precedence over these in risk scoring.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct CatalogFacts {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub cvss: Option<Cvss>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub vendor_severity: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub cisa_kev_date_added: Option<chrono::NaiveDate>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub verified_on: Option<chrono::NaiveDate>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

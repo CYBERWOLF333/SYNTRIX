@@ -3,7 +3,9 @@
 use super::model::{CatalogSummary, Severity};
 use super::read_local_file;
 use super::version::{Interval, VersionRange, VersionScheme};
+use crate::intel::model::Cvss;
 use anyhow::{Context, Result, ensure};
+use chrono::NaiveDate;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
@@ -62,6 +64,30 @@ pub struct AdvisoryDocument {
     /// Additional authoritative HTTPS references (vendor advisories, CVE record).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub references: Vec<String>,
+    /// CVSS v3.x metric copied from NVD at verification time. When present,
+    /// `severity` must equal the qualitative rating of this base score.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cvss: Option<Cvss>,
+    /// The vendor's own rating (e.g. Apache "important"), which may differ from CVSS.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub vendor_severity: Option<String>,
+    /// Date the CVE was added to the CISA KEV catalog, as recorded by NVD at verification.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cisa_kev_date_added: Option<NaiveDate>,
+    /// Where and when the entry was checked against authoritative sources.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub verification: Option<Verification>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Verification {
+    pub verified_on: NaiveDate,
+    /// Authoritative sources consulted (HTTPS URLs).
+    pub sources: Vec<String>,
+    /// Disagreements between sources or other caveats.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub notes: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -143,6 +169,42 @@ impl Catalog {
                         && url.strip_prefix("https://").is_some_and(|s| !s.is_empty())
                         && !url.chars().any(|c| c.is_whitespace() || c.is_control()),
                     "{} has an invalid HTTPS advisory reference",
+                    advisory.cve
+                );
+            }
+            if let Some(cvss) = &advisory.cvss {
+                ensure!(
+                    matches!(cvss.version.as_str(), "3.0" | "3.1")
+                        && cvss.vector.starts_with(&format!("CVSS:{}/", cvss.version))
+                        && cvss.vector.len() <= 128
+                        && cvss.base_score.is_some_and(|s| (0.0..=10.0).contains(&s)),
+                    "{} has an invalid CVSS v3 metric",
+                    advisory.cve
+                );
+                ensure!(
+                    cvss.severity() == Some(advisory.severity),
+                    "{} severity {:?} disagrees with its CVSS base score",
+                    advisory.cve,
+                    advisory.severity
+                );
+            }
+            ensure!(
+                advisory
+                    .vendor_severity
+                    .as_ref()
+                    .is_none_or(|v| valid_text(v, 32)),
+                "{} has an invalid vendor severity",
+                advisory.cve
+            );
+            if let Some(v) = &advisory.verification {
+                ensure!(
+                    !v.sources.is_empty()
+                        && v.sources.len() <= 16
+                        && v.sources
+                            .iter()
+                            .all(|u| u.starts_with("https://") && u.len() <= 1024)
+                        && v.notes.as_ref().is_none_or(|n| valid_text(n, 2048)),
+                    "{} has invalid verification metadata",
                     advisory.cve
                 );
             }

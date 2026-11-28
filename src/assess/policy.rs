@@ -122,6 +122,7 @@ impl Policy {
             intelligence: None,
             explanation: None,
             fixed_version: None,
+            catalog_facts: None,
         }
     }
 }

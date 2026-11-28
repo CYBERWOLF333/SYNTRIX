@@ -218,6 +218,10 @@ fn score(id: String, observations: Vec<Finding>, context: AssetPolicy, fix: Fix)
         (false, true) => Some(false),
         _ => None,
     };
+    // Without live cache evidence, fall back to the verified catalog snapshot.
+    let catalog_kev = observations
+        .iter()
+        .find_map(|f| f.catalog_facts.as_ref()?.cisa_kev_date_added);
     let cvss = linked_score(finding);
     let base_cvss = cvss.and_then(|s| s.base_score);
     let mut factors = Vec::new();
@@ -257,10 +261,14 @@ fn score(id: String, observations: Vec<Finding>, context: AssetPolicy, fix: Fix)
                 points,
             ));
         }
-        factors.push(match in_cached_kev {
-            Some(true) => factor("CVE appears in the cached CISA KEV catalog", 12),
-            Some(false) => factor("CVE not listed in available KEV snapshot", 0),
-            None => factor("KEV evidence unavailable or conflicting", 0),
+        factors.push(match (in_cached_kev, catalog_kev) {
+            (Some(true), _) => factor("CVE appears in the cached CISA KEV catalog", 12),
+            (Some(false), _) => factor("CVE not listed in available KEV snapshot", 0),
+            (None, Some(date)) => factor(
+                &format!("CVE listed in CISA KEV since {date} (verified catalog snapshot)"),
+                12,
+            ),
+            (None, None) => factor("KEV evidence unavailable or conflicting", 0),
         });
         factors.push(match exposure {
             Exposure::External => factor("Operator-declared external exposure", 10),
@@ -327,6 +335,17 @@ fn score(id: String, observations: Vec<Finding>, context: AssetPolicy, fix: Fix)
 }
 
 fn linked_score(finding: &Finding) -> Option<&Cvss> {
+    cached_score(finding).or_else(|| {
+        finding
+            .catalog_facts
+            .as_ref()?
+            .cvss
+            .as_ref()
+            .filter(|s| s.base_score.is_some_and(|n| (0.0..=10.0).contains(&n)))
+    })
+}
+
+fn cached_score(finding: &Finding) -> Option<&Cvss> {
     let id = normalize_cve(&finding.id)?;
     finding
         .intelligence
