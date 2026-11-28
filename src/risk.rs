@@ -106,7 +106,10 @@ pub struct Factor {
 }
 
 pub fn prioritize(input: AssessmentReport, policy: &Policy) -> Result<Report> {
-    ensure!(input.schema_version == 1, "unsupported assessment schema");
+    ensure!(
+        crate::assess::supported_schema(input.schema_version),
+        "unsupported assessment schema"
+    );
     ensure!(
         input.findings.len() <= 25_000,
         "assessment exceeds the supported finding limit"
@@ -147,16 +150,7 @@ pub fn prioritize(input: AssessmentReport, policy: &Policy) -> Result<Report> {
     let mut distribution = BTreeMap::new();
     for ((ip, _, _, id), mut observations) in groups {
         // Stronger evidence wins the representative slot, not a scarier label.
-        observations.sort_by_key(|f| {
-            std::cmp::Reverse((
-                match f.status {
-                    FindingStatus::Confirmed => 2,
-                    FindingStatus::Suspected => 1,
-                    FindingStatus::Informational => 0,
-                },
-                f.confidence,
-            ))
-        });
+        observations.sort_by_key(|f| std::cmp::Reverse((f.status.rank(), f.confidence)));
         let context = policy.assets.get(&ip).copied().unwrap_or_default();
         let item = score(
             id.clone(),
@@ -280,12 +274,16 @@ fn score(id: String, observations: Vec<Finding>, context: AssetPolicy, fix: Fix)
             _ => factor("No additional asset criticality weight", 0),
         });
         let penalty = i16::from(100 - finding.confidence) / 5
-            + if finding.status == FindingStatus::Suspected {
-                5
-            } else {
-                0
+            + match finding.status {
+                FindingStatus::Probable => 5,
+                FindingStatus::Potential => 12,
+                _ => 0,
             };
-        factors.push(factor(if finding.status==FindingStatus::Suspected {"Applicability needs verification; advertised versions do not establish installed fixes"} else {"Evidence confidence adjustment"},-penalty));
+        factors.push(factor(match finding.status {
+            FindingStatus::Probable => "Applicability needs verification; advertised versions do not establish installed fixes",
+            FindingStatus::Potential => "Distribution build: vendor backports may already fix this; verify the package revision",
+            _ => "Evidence confidence adjustment",
+        },-penalty));
     }
     let score = factors.iter().map(|f| f.points).sum::<i16>().clamp(0, 100) as u8;
     let priority = if finding.status == FindingStatus::Informational {
@@ -300,8 +298,11 @@ fn score(id: String, observations: Vec<Finding>, context: AssetPolicy, fix: Fix)
     };
     let next_step = match (finding.status, fix) {
         (FindingStatus::Informational, _) => "Review against local policy.",
-        (FindingStatus::Suspected, _) => {
+        (FindingStatus::Probable, _) => {
             "Verify installed package, prerequisites and vendor fixes before acting."
+        }
+        (FindingStatus::Potential, _) => {
+            "Check the distribution package changelog/security tracker for a backported fix."
         }
         (_, Fix::UpdateAvailable) => "Schedule the operator-verified update.",
         (_, Fix::MitigationOnly | Fix::NoKnownFix) => {

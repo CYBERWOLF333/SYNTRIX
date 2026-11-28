@@ -120,6 +120,8 @@ impl Policy {
             remediation: self.remediation.into(),
             reference: None,
             intelligence: None,
+            explanation: None,
+            fixed_version: None,
         }
     }
 }

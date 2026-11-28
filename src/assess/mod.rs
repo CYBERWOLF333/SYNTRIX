@@ -1,9 +1,12 @@
 //! Offline, evidence-based assessment of a saved scan. No network access or
-//! active verification: version correlations are always suspected findings.
+//! active verification. Version correlations are never "confirmed": an
+//! upstream banner yields a *probable* match and a distribution build (which
+//! may carry backported fixes) yields a *potential* match.
 
 pub mod catalog;
 mod identity;
 mod intelligence;
+pub mod links;
 pub mod model;
 mod policy;
 pub mod version;
@@ -11,7 +14,8 @@ pub mod version;
 use self::catalog::Catalog;
 use self::identity::Release;
 use self::model::{
-    AssessmentReport, Coverage, Endpoint, Evidence, Finding, FindingStatus, ScanSnapshot,
+    AssessmentReport, Build, Coverage, Endpoint, Evidence, Finding, FindingStatus,
+    IdentifiedRelease, ScanSnapshot,
 };
 use crate::document::{MAX_DOCUMENT_BYTES, read_local_file};
 use crate::model::{Certainty, ScanReport, Transport};
@@ -23,6 +27,49 @@ use std::path::Path;
 
 const MIN_FINGERPRINT_CONFIDENCE: u8 = 90;
 const MAX_FINDINGS: usize = 25_000;
+/// Assessment schema written by this build. Version 2 added the
+/// probable/potential tiers, explanations, fixed versions and release inventory.
+pub const SCHEMA_VERSION: u32 = 2;
+
+/// Whether an assessment document schema can be read by this build.
+pub fn supported_schema(version: u32) -> bool {
+    matches!(version, 1 | 2)
+}
+
+/// Classify a version-range match by the strength of the release identity.
+pub(crate) fn release_status(build: &Build) -> FindingStatus {
+    match build {
+        Build::Upstream => FindingStatus::Probable,
+        Build::Distribution(_) => FindingStatus::Potential,
+    }
+}
+
+/// Confidence for a version match: the fingerprint, capped by how strongly the
+/// banner identifies the product, and further capped for vendor builds.
+fn release_confidence(observed: u8, release: &Release<'_>) -> u8 {
+    let ceiling = match release.build {
+        Build::Upstream => release.confidence_ceiling,
+        Build::Distribution(_) => release.confidence_ceiling.min(40),
+    };
+    observed.min(ceiling)
+}
+
+fn explain(release: &Release<'_>, criterion: &str, source: &str) -> String {
+    let build = match &release.build {
+        Build::Upstream => "no distribution marker (upstream version semantics)".to_owned(),
+        Build::Distribution(label) => format!(
+            "distribution build '{label}' — the vendor may have backported the fix without changing the upstream version"
+        ),
+    };
+    format!(
+        "Observed {:?} '{}' → product {} version {}; {build}. {source} lists {criterion} as affected. \
+         This is a version-only correlation: required modules, configuration and installed patches were not verified.",
+        release.source,
+        preview_bytes(release.advertisement.as_bytes(), 120),
+        release.product_key,
+        release.version_text,
+    )
+}
 
 struct Observation<'a> {
     endpoint: Endpoint,
@@ -124,6 +171,15 @@ fn evaluate_inner(
                 if let Some(intel) = &mut intel {
                     intel.correlate(&release, &observation, &mut findings, start)?;
                 }
+                coverage.identified_releases.push(IdentifiedRelease {
+                    endpoint: observation.endpoint,
+                    cpe: release.cpe(),
+                    product: release.product_key.to_owned(),
+                    version: release.version_text.to_owned(),
+                    build: release.build.clone(),
+                    advertisement: preview_bytes(release.advertisement.as_bytes(), 255),
+                    advisories_matched: findings.len() - start,
+                });
             }
         }
     }
@@ -141,12 +197,13 @@ fn evaluate_inner(
     for finding in &findings {
         match finding.status {
             FindingStatus::Confirmed => coverage.confirmed += 1,
-            FindingStatus::Suspected => coverage.suspected += 1,
+            FindingStatus::Probable => coverage.probable += 1,
+            FindingStatus::Potential => coverage.potential += 1,
             FindingStatus::Informational => coverage.informational += 1,
         }
     }
     Ok(AssessmentReport {
-        schema_version: 1,
+        schema_version: SCHEMA_VERSION,
         assessed_at: Utc::now(),
         scan,
         catalog: catalog.summary.clone(),
@@ -174,16 +231,14 @@ fn match_advisories(
             findings.len() < MAX_FINDINGS,
             "assessment exceeds {MAX_FINDINGS} findings; split the input report or narrow the catalog"
         );
+        let criterion = describe_criterion(affected);
         findings.push(Finding {
             id: advisory.cve.clone(),
             title: advisory.title.clone(),
             endpoint: observation.endpoint,
-            status: FindingStatus::Suspected,
+            status: release_status(&release.build),
             severity: advisory.severity,
-            confidence: observation
-                .service
-                .confidence
-                .min(release.confidence_ceiling),
+            confidence: release_confidence(observation.service.confidence, release),
             evidence: Evidence::AdvertisedRelease {
                 source: release.source,
                 advertisement: preview_bytes(release.advertisement.as_bytes(), 255),
@@ -194,9 +249,43 @@ fn match_advisories(
             remediation: advisory.remediation.clone(),
             reference: advisory.reference.clone(),
             intelligence: None,
+            explanation: Some(explain(
+                release,
+                &criterion,
+                &format!("Catalog advisory {}", advisory.cve),
+            )),
+            fixed_version: advisory.fixed_version.clone(),
         });
     }
     Ok(())
+}
+
+/// `apache:http_server 2.4.49 ≤ v ≤ 2.4.50` style text for an affected entry.
+pub(crate) fn describe_criterion(affected: &catalog::AffectedRelease) -> String {
+    let fields: Vec<&str> = affected.cpe.split(':').collect();
+    let product = format!(
+        "{}:{}",
+        fields.get(3).unwrap_or(&"?"),
+        fields.get(4).unwrap_or(&"?")
+    );
+    let Some(r) = &affected.version_range else {
+        let version = fields.get(5).unwrap_or(&"?");
+        let update = fields.get(6).filter(|u| **u != "*").copied().unwrap_or("");
+        return format!("{product} {version}{update} exactly");
+    };
+    let mut parts = Vec::new();
+    if let Some(v) = &r.start_including {
+        parts.push(format!("{v} ≤"));
+    } else if let Some(v) = &r.start_excluding {
+        parts.push(format!("{v} <"));
+    }
+    parts.push("v".into());
+    if let Some(v) = &r.end_including {
+        parts.push(format!("≤ {v}"));
+    } else if let Some(v) = &r.end_excluding {
+        parts.push(format!("< {v}"));
+    }
+    format!("{product} {}", parts.join(" "))
 }
 
 pub(crate) fn read_scan_report(path: &Path) -> Result<ScanReport> {

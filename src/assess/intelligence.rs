@@ -3,9 +3,7 @@
 use super::Observation;
 use super::catalog::AffectedRelease;
 use super::identity::Release;
-use super::model::{
-    CachedCitation, Evidence, Finding, FindingStatus, IntelligenceEvidence, Severity,
-};
+use super::model::{CachedCitation, Evidence, Finding, IntelligenceEvidence, Severity};
 use super::version::{Interval, VersionScheme};
 use crate::intel::model::{Cvss, Product, Record, RecordStatus, Source, normalize_cve};
 use crate::intel::store::Store;
@@ -31,6 +29,8 @@ struct Candidate {
     reference: String,
     affected: AffectedRelease,
     interval: Interval,
+    /// An exclusive upper bound in NVD data is the first fixed release.
+    fixed: Option<String>,
 }
 
 impl<'a> Intelligence<'a> {
@@ -72,11 +72,12 @@ impl<'a> Intelligence<'a> {
                 "assessment exceeds {} findings; split the input report",
                 super::MAX_FINDINGS
             );
+            let criterion = super::describe_criterion(&candidate.affected);
             findings.push(Finding {
                 id:candidate.cve.clone(),
-                title:candidate.title.clone().unwrap_or_else(||"Potential match to a cached NVD advisory".into()),
-                endpoint:observation.endpoint,status:FindingStatus::Suspected,severity:candidate.severity,
-                confidence:observation.service.confidence.min(release.confidence_ceiling),
+                title:candidate.title.clone().unwrap_or_else(||"Version match to a cached NVD advisory".into()),
+                endpoint:observation.endpoint,status:super::release_status(&release.build),severity:candidate.severity,
+                confidence:super::release_confidence(observation.service.confidence, release),
                 evidence:Evidence::AdvertisedRelease {
                     source:release.source, advertisement:preview_bytes(release.advertisement.as_bytes(),255),observed_cpe:release.cpe(),
                     affected:Box::new(candidate.affected.clone()),
@@ -85,6 +86,8 @@ impl<'a> Intelligence<'a> {
                 remediation:"Verify the installed product, vendor backports and advisory applicability. Follow the vendor's security guidance and install a supported fixed package if affected.".into(),
                 reference:Some(candidate.reference.clone()),
                 intelligence:None,
+                explanation:Some(super::explain(release,&criterion,&format!("Cached NVD record {}",candidate.cve))),
+                fixed_version:candidate.fixed.clone(),
             });
         }
         Ok(())
@@ -172,7 +175,12 @@ fn compiled(store: &Store, product: &str, scheme: VersionScheme) -> Result<Vec<C
                 continue;
             };
             if key == product {
+                let fixed = affected
+                    .version_range
+                    .as_ref()
+                    .and_then(|r| r.end_excluding.clone());
                 candidates.push(Candidate {
+                    fixed,
                     cve: record.id.clone(),
                     title: record.title.clone(),
                     severity,

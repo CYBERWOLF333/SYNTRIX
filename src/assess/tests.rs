@@ -85,14 +85,14 @@ fn version_match_is_suspected_and_cleartext_response_is_informational() {
         .ports
         .push(open_tcp(49110, Some(http("2.4.63", 100))));
     let report = evaluate(&scan, &OfflineSource::Bundled.load().unwrap()).unwrap();
-    assert_eq!(report.coverage.suspected, 2);
+    assert_eq!(report.coverage.probable, 2);
     assert_eq!(report.coverage.informational, 1);
     assert_eq!(report.coverage.endpoints_with_comparable_release, 1);
     for finding in &report.findings {
         assert_eq!(finding.endpoint.port, 49110);
         assert!(!finding.remediation.is_empty());
         match finding.status {
-            FindingStatus::Suspected => {
+            FindingStatus::Probable => {
                 assert!(finding.id.starts_with("CVE-"));
                 assert!(finding.confidence <= 60);
                 assert!(finding.reference.is_some());
@@ -115,6 +115,7 @@ fn version_match_is_suspected_and_cleartext_response_is_informational() {
                 ));
             }
             FindingStatus::Confirmed => panic!("no confirmed findings are justified"),
+            FindingStatus::Potential => panic!("upstream banner must not be downgraded"),
         }
     }
 }

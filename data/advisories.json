@@ -1,37 +1,441 @@
 {
   "schema_version": 1,
-  "id": "syntrix-starter",
-  "revision": "1",
+  "id": "syntrix-curated",
+  "revision": "2026.11.28",
   "advisories": [
     {
       "cve": "CVE-2025-55753",
       "title": "Apache HTTP Server ACME certificate renewal advisory",
       "severity": "low",
       "reference": "https://httpd.apache.org/security/vulnerabilities_24.html#CVE-2025-55753",
-      "applicability_note": "The vendor advisory concerns automatic certificate renewal with mod_md. Module use and installed package fixes are not verified by an HTTP fingerprint.",
-      "remediation": "Verify the installed package and its vendor security status. If applicable, install a supported release with the fix (upstream 2.4.66 or later, or the vendor's fixed package).",
+      "remediation": "Verify the installed package and its vendor security status. If affected, upgrade to upstream 2.4.66 or later, or install the vendor's fixed package.",
       "affected": [
         {
           "cpe": "cpe:2.3:a:apache:http_server:*:*:*:*:*:*:*:*",
           "version_scheme": "dotted_triplet",
-          "version_range": { "start_including": "2.4.30", "end_excluding": "2.4.66" }
+          "version_range": {
+            "start_including": "2.4.30",
+            "end_excluding": "2.4.66"
+          }
         }
-      ]
+      ],
+      "references": [
+        "https://nvd.nist.gov/vuln/detail/CVE-2025-55753"
+      ],
+      "applicability_note": "The vendor advisory concerns automatic certificate renewal with mod_md. Module use and installed package fixes are not verified by an HTTP fingerprint.",
+      "fixed_version": "2.4.66"
     },
     {
       "cve": "CVE-2025-53020",
       "title": "Apache HTTP Server HTTP/2 availability advisory",
       "severity": "medium",
       "reference": "https://httpd.apache.org/security/vulnerabilities_24.html#CVE-2025-53020",
-      "applicability_note": "This concerns the HTTP/2 module. Version evidence here does not establish that HTTP/2 is enabled or that the installed package lacks a vendor fix.",
-      "remediation": "Check the installed package and module configuration against the vendor advisory. If affected, install a supported release containing the fix (upstream 2.4.64 or later, or the vendor's fixed package).",
+      "remediation": "Verify the installed package and its vendor security status. If affected, upgrade to upstream 2.4.64 or later, or install the vendor's fixed package.",
       "affected": [
         {
           "cpe": "cpe:2.3:a:apache:http_server:*:*:*:*:*:*:*:*",
           "version_scheme": "dotted_triplet",
-          "version_range": { "start_including": "2.4.17", "end_including": "2.4.63" }
+          "version_range": {
+            "start_including": "2.4.17",
+            "end_including": "2.4.63"
+          }
         }
-      ]
+      ],
+      "references": [
+        "https://nvd.nist.gov/vuln/detail/CVE-2025-53020"
+      ],
+      "applicability_note": "This concerns the HTTP/2 module. Version evidence here does not establish that HTTP/2 is enabled or that the installed package lacks a vendor fix.",
+      "fixed_version": "2.4.64"
+    },
+    {
+      "cve": "CVE-2024-38476",
+      "title": "Apache HTTP Server: backend response headers can trigger information disclosure, SSRF or local script execution",
+      "severity": "critical",
+      "reference": "https://httpd.apache.org/security/vulnerabilities_24.html#CVE-2024-38476",
+      "remediation": "Verify the installed package and its vendor security status. If affected, upgrade to upstream 2.4.60 or later, or install the vendor's fixed package.",
+      "affected": [
+        {
+          "cpe": "cpe:2.3:a:apache:http_server:*:*:*:*:*:*:*:*",
+          "version_scheme": "dotted_triplet",
+          "version_range": {
+            "end_including": "2.4.59"
+          }
+        }
+      ],
+      "references": [
+        "https://nvd.nist.gov/vuln/detail/CVE-2024-38476"
+      ],
+      "applicability_note": "Exploitation depends on a malicious or compromised backend/application emitting crafted response headers.",
+      "fixed_version": "2.4.60"
+    },
+    {
+      "cve": "CVE-2024-38474",
+      "title": "Apache HTTP Server mod_rewrite substitution encoding issue",
+      "severity": "critical",
+      "reference": "https://httpd.apache.org/security/vulnerabilities_24.html#CVE-2024-38474",
+      "remediation": "Verify the installed package and its vendor security status. If affected, upgrade to upstream 2.4.60 or later, or install the vendor's fixed package.",
+      "affected": [
+        {
+          "cpe": "cpe:2.3:a:apache:http_server:*:*:*:*:*:*:*:*",
+          "version_scheme": "dotted_triplet",
+          "version_range": {
+            "end_including": "2.4.59"
+          }
+        }
+      ],
+      "references": [
+        "https://nvd.nist.gov/vuln/detail/CVE-2024-38474"
+      ],
+      "applicability_note": "Requires RewriteRule substitutions that use backreferences or variables as the first path segment.",
+      "fixed_version": "2.4.60"
+    },
+    {
+      "cve": "CVE-2023-25690",
+      "title": "Apache HTTP Server mod_proxy HTTP request smuggling",
+      "severity": "critical",
+      "reference": "https://httpd.apache.org/security/vulnerabilities_24.html#CVE-2023-25690",
+      "remediation": "Verify the installed package and its vendor security status. If affected, upgrade to upstream 2.4.56 or later, or install the vendor's fixed package.",
+      "affected": [
+        {
+          "cpe": "cpe:2.3:a:apache:http_server:*:*:*:*:*:*:*:*",
+          "version_scheme": "dotted_triplet",
+          "version_range": {
+            "start_including": "2.4.0",
+            "end_including": "2.4.55"
+          }
+        }
+      ],
+      "references": [
+        "https://nvd.nist.gov/vuln/detail/CVE-2023-25690"
+      ],
+      "applicability_note": "Requires mod_proxy with a RewriteRule or ProxyPassMatch that re-inserts user-supplied URL data into the proxied request.",
+      "fixed_version": "2.4.56"
+    },
+    {
+      "cve": "CVE-2022-31813",
+      "title": "Apache HTTP Server mod_proxy X-Forwarded-* header bypass",
+      "severity": "critical",
+      "reference": "https://httpd.apache.org/security/vulnerabilities_24.html#CVE-2022-31813",
+      "remediation": "Verify the installed package and its vendor security status. If affected, upgrade to upstream 2.4.54 or later, or install the vendor's fixed package.",
+      "affected": [
+        {
+          "cpe": "cpe:2.3:a:apache:http_server:*:*:*:*:*:*:*:*",
+          "version_scheme": "dotted_triplet",
+          "version_range": {
+            "end_including": "2.4.53"
+          }
+        }
+      ],
+      "references": [
+        "https://nvd.nist.gov/vuln/detail/CVE-2022-31813"
+      ],
+      "applicability_note": "Requires mod_proxy and a backend that relies on X-Forwarded-* headers for authentication or authorization.",
+      "fixed_version": "2.4.54"
+    },
+    {
+      "cve": "CVE-2021-44790",
+      "title": "Apache HTTP Server mod_lua multipart parser buffer overflow",
+      "severity": "critical",
+      "reference": "https://httpd.apache.org/security/vulnerabilities_24.html#CVE-2021-44790",
+      "remediation": "Verify the installed package and its vendor security status. If affected, upgrade to upstream 2.4.52 or later, or install the vendor's fixed package.",
+      "affected": [
+        {
+          "cpe": "cpe:2.3:a:apache:http_server:*:*:*:*:*:*:*:*",
+          "version_scheme": "dotted_triplet",
+          "version_range": {
+            "end_including": "2.4.51"
+          }
+        }
+      ],
+      "references": [
+        "https://nvd.nist.gov/vuln/detail/CVE-2021-44790"
+      ],
+      "applicability_note": "Requires mod_lua with a script that calls r:parsebody().",
+      "fixed_version": "2.4.52"
+    },
+    {
+      "cve": "CVE-2021-42013",
+      "title": "Apache HTTP Server path traversal and remote code execution (incomplete fix for CVE-2021-41773)",
+      "severity": "critical",
+      "reference": "https://httpd.apache.org/security/vulnerabilities_24.html#CVE-2021-42013",
+      "remediation": "Verify the installed package and its vendor security status. If affected, upgrade to upstream 2.4.51 or later, or install the vendor's fixed package.",
+      "affected": [
+        {
+          "cpe": "cpe:2.3:a:apache:http_server:*:*:*:*:*:*:*:*",
+          "version_scheme": "dotted_triplet",
+          "version_range": {
+            "start_including": "2.4.49",
+            "end_including": "2.4.50"
+          }
+        }
+      ],
+      "references": [
+        "https://nvd.nist.gov/vuln/detail/CVE-2021-42013"
+      ],
+      "applicability_note": "Requires directories outside the document root that are not protected by 'Require all denied'; code execution additionally requires CGI scripts enabled for aliased paths.",
+      "fixed_version": "2.4.51"
+    },
+    {
+      "cve": "CVE-2021-41773",
+      "title": "Apache HTTP Server 2.4.49 path traversal and file disclosure",
+      "severity": "high",
+      "reference": "https://httpd.apache.org/security/vulnerabilities_24.html#CVE-2021-41773",
+      "remediation": "Verify the installed package and its vendor security status. If affected, upgrade to upstream 2.4.51 or later, or install the vendor's fixed package.",
+      "affected": [
+        {
+          "cpe": "cpe:2.3:a:apache:http_server:2.4.49:*:*:*:*:*:*:*",
+          "version_scheme": "dotted_triplet"
+        }
+      ],
+      "references": [
+        "https://nvd.nist.gov/vuln/detail/CVE-2021-41773"
+      ],
+      "applicability_note": "Requires files outside the document root that are not protected by 'Require all denied'.",
+      "fixed_version": "2.4.51"
+    },
+    {
+      "cve": "CVE-2021-40438",
+      "title": "Apache HTTP Server mod_proxy server-side request forgery",
+      "severity": "critical",
+      "reference": "https://httpd.apache.org/security/vulnerabilities_24.html#CVE-2021-40438",
+      "remediation": "Verify the installed package and its vendor security status. If affected, upgrade to upstream 2.4.49 or later, or install the vendor's fixed package.",
+      "affected": [
+        {
+          "cpe": "cpe:2.3:a:apache:http_server:*:*:*:*:*:*:*:*",
+          "version_scheme": "dotted_triplet",
+          "version_range": {
+            "end_including": "2.4.48"
+          }
+        }
+      ],
+      "references": [
+        "https://nvd.nist.gov/vuln/detail/CVE-2021-40438"
+      ],
+      "applicability_note": "Requires mod_proxy to be enabled.",
+      "fixed_version": "2.4.49"
+    },
+    {
+      "cve": "CVE-2019-0211",
+      "title": "Apache HTTP Server scoreboard local privilege escalation",
+      "severity": "high",
+      "reference": "https://httpd.apache.org/security/vulnerabilities_24.html#CVE-2019-0211",
+      "remediation": "Verify the installed package and its vendor security status. If affected, upgrade to upstream 2.4.39 or later, or install the vendor's fixed package.",
+      "affected": [
+        {
+          "cpe": "cpe:2.3:a:apache:http_server:*:*:*:*:*:*:*:*",
+          "version_scheme": "dotted_triplet",
+          "version_range": {
+            "start_including": "2.4.17",
+            "end_including": "2.4.38"
+          }
+        }
+      ],
+      "references": [
+        "https://nvd.nist.gov/vuln/detail/CVE-2019-0211"
+      ],
+      "applicability_note": "Requires an attacker able to execute code in a child process (e.g. a CGI or mod_php script) on Unix MPMs event, worker or prefork.",
+      "fixed_version": "2.4.39"
+    },
+    {
+      "cve": "CVE-2024-6387",
+      "title": "OpenSSH sshd signal-handler race condition (regreSSHion) enabling unauthenticated remote code execution",
+      "severity": "high",
+      "reference": "https://www.openssh.com/security.html",
+      "remediation": "Verify the installed package and its vendor security status. If affected, upgrade to upstream 9.8p1 or later, or install the vendor's fixed package.",
+      "affected": [
+        {
+          "cpe": "cpe:2.3:a:openbsd:openssh:*:*:*:*:*:*:*:*",
+          "version_scheme": "openssh_portable",
+          "version_range": {
+            "start_including": "8.5p1",
+            "end_excluding": "9.8p1"
+          }
+        },
+        {
+          "cpe": "cpe:2.3:a:openbsd:openssh:*:*:*:*:*:*:*:*",
+          "version_scheme": "openssh_portable",
+          "version_range": {
+            "end_excluding": "4.4p1"
+          }
+        }
+      ],
+      "references": [
+        "https://nvd.nist.gov/vuln/detail/CVE-2024-6387"
+      ],
+      "applicability_note": "Affects glibc-based Linux sshd builds; practical exploitation is timing-dependent. Setting LoginGraceTime 0 mitigates RCE at the cost of a denial-of-service risk.",
+      "fixed_version": "9.8p1"
+    },
+    {
+      "cve": "CVE-2023-48795",
+      "title": "SSH transport prefix truncation (Terrapin) affecting OpenSSH",
+      "severity": "medium",
+      "reference": "https://www.openssh.com/security.html",
+      "remediation": "Verify the installed package and its vendor security status. If affected, upgrade to upstream 9.6p1 or later, or install the vendor's fixed package.",
+      "affected": [
+        {
+          "cpe": "cpe:2.3:a:openbsd:openssh:*:*:*:*:*:*:*:*",
+          "version_scheme": "openssh_portable",
+          "version_range": {
+            "end_excluding": "9.6p1"
+          }
+        }
+      ],
+      "references": [
+        "https://nvd.nist.gov/vuln/detail/CVE-2023-48795"
+      ],
+      "applicability_note": "Requires the chacha20-poly1305@openssh.com cipher or an Encrypt-then-MAC mode to be negotiated, and an on-path attacker.",
+      "fixed_version": "9.6p1"
+    },
+    {
+      "cve": "CVE-2021-41617",
+      "title": "OpenSSH sshd AuthorizedKeysCommand/AuthorizedPrincipalsCommand privilege escalation",
+      "severity": "high",
+      "reference": "https://www.openssh.com/security.html",
+      "remediation": "Verify the installed package and its vendor security status. If affected, upgrade to upstream 8.8p1 or later, or install the vendor's fixed package.",
+      "affected": [
+        {
+          "cpe": "cpe:2.3:a:openbsd:openssh:*:*:*:*:*:*:*:*",
+          "version_scheme": "openssh_portable",
+          "version_range": {
+            "start_including": "6.2p1",
+            "end_excluding": "8.8p1"
+          }
+        }
+      ],
+      "references": [
+        "https://nvd.nist.gov/vuln/detail/CVE-2021-41617"
+      ],
+      "applicability_note": "Requires a non-default AuthorizedKeysCommand or AuthorizedPrincipalsCommand configured to run as a different user.",
+      "fixed_version": "8.8p1"
+    },
+    {
+      "cve": "CVE-2018-15473",
+      "title": "OpenSSH username enumeration via timing of malformed public-key packets",
+      "severity": "medium",
+      "reference": "https://www.openssh.com/security.html",
+      "remediation": "Verify the installed package and its vendor security status. If affected, upgrade to upstream 7.8p1 or later, or install the vendor's fixed package.",
+      "affected": [
+        {
+          "cpe": "cpe:2.3:a:openbsd:openssh:*:*:*:*:*:*:*:*",
+          "version_scheme": "openssh_portable",
+          "version_range": {
+            "end_excluding": "7.8p1"
+          }
+        }
+      ],
+      "references": [
+        "https://nvd.nist.gov/vuln/detail/CVE-2018-15473"
+      ],
+      "fixed_version": "7.8p1"
+    },
+    {
+      "cve": "CVE-2021-23017",
+      "title": "nginx DNS resolver off-by-one memory overwrite",
+      "severity": "high",
+      "reference": "https://nginx.org/en/security_advisories.html",
+      "remediation": "Verify the installed package and its vendor security status. If affected, upgrade to nginx 1.20.1 / 1.21.0 or later, or install the vendor's fixed package.",
+      "affected": [
+        {
+          "cpe": "cpe:2.3:a:f5:nginx:*:*:*:*:*:*:*:*",
+          "version_scheme": "dotted_triplet",
+          "version_range": {
+            "start_including": "0.6.18",
+            "end_excluding": "1.20.1"
+          }
+        }
+      ],
+      "references": [
+        "https://nvd.nist.gov/vuln/detail/CVE-2021-23017"
+      ],
+      "applicability_note": "Requires the 'resolver' directive to be configured and an attacker able to spoof DNS responses.",
+      "fixed_version": "1.20.1"
+    },
+    {
+      "cve": "CVE-2022-41741",
+      "title": "nginx ngx_http_mp4_module memory corruption",
+      "severity": "high",
+      "reference": "https://nginx.org/en/security_advisories.html",
+      "remediation": "Verify the installed package and its vendor security status. If affected, upgrade to nginx 1.22.1 / 1.23.2 or later, or install the vendor's fixed package.",
+      "affected": [
+        {
+          "cpe": "cpe:2.3:a:f5:nginx:*:*:*:*:*:*:*:*",
+          "version_scheme": "dotted_triplet",
+          "version_range": {
+            "start_including": "1.1.3",
+            "end_excluding": "1.22.1"
+          }
+        },
+        {
+          "cpe": "cpe:2.3:a:f5:nginx:*:*:*:*:*:*:*:*",
+          "version_scheme": "dotted_triplet",
+          "version_range": {
+            "start_including": "1.23.0",
+            "end_excluding": "1.23.2"
+          }
+        }
+      ],
+      "references": [
+        "https://nvd.nist.gov/vuln/detail/CVE-2022-41741"
+      ],
+      "applicability_note": "Requires nginx built with ngx_http_mp4_module and the 'mp4' directive enabled for attacker-supplied files.",
+      "fixed_version": "1.23.2"
+    },
+    {
+      "cve": "CVE-2019-10149",
+      "title": "Exim deliver_message() remote command execution ('Return of the WIZard')",
+      "severity": "critical",
+      "reference": "https://www.exim.org/static/doc/security/CVE-2019-10149.txt",
+      "remediation": "Verify the installed package and its vendor security status. If affected, upgrade to upstream 4.92 or later, or install the vendor's fixed package.",
+      "affected": [
+        {
+          "cpe": "cpe:2.3:a:exim:exim:*:*:*:*:*:*:*:*",
+          "version_scheme": "dotted_release",
+          "version_range": {
+            "start_including": "4.87",
+            "end_including": "4.91"
+          }
+        }
+      ],
+      "references": [
+        "https://nvd.nist.gov/vuln/detail/CVE-2019-10149"
+      ],
+      "applicability_note": "Remote exploitation in default configurations may require keeping a connection open for several days; some non-default configurations are exploitable quickly.",
+      "fixed_version": "4.92"
+    },
+    {
+      "cve": "CVE-2011-2523",
+      "title": "vsftpd 2.3.4 distributed with a malicious backdoor",
+      "severity": "critical",
+      "reference": "https://nvd.nist.gov/vuln/detail/CVE-2011-2523",
+      "remediation": "Treat the host as potentially compromised. Rebuild vsftpd from a verified source release or vendor package and investigate the system.",
+      "affected": [
+        {
+          "cpe": "cpe:2.3:a:beasts:vsftpd:2.3.4:*:*:*:*:*:*:*",
+          "version_scheme": "dotted_triplet"
+        }
+      ],
+      "references": [
+        "https://nvd.nist.gov/vuln/detail/CVE-2011-2523"
+      ],
+      "applicability_note": "Only the tampered 2.3.4 source archive distributed in mid-2011 contained the backdoor; legitimate 2.3.4 builds and distribution packages are not affected."
+    },
+    {
+      "cve": "CVE-2015-3306",
+      "title": "ProFTPD mod_copy unauthenticated file copy",
+      "severity": "critical",
+      "reference": "https://nvd.nist.gov/vuln/detail/CVE-2015-3306",
+      "remediation": "Verify the installed package and its vendor security status. Upgrade to ProFTPD 1.3.5a or later, or disable mod_copy.",
+      "affected": [
+        {
+          "cpe": "cpe:2.3:a:proftpd:proftpd:1.3.5:*:*:*:*:*:*:*",
+          "version_scheme": "dotted_triplet"
+        }
+      ],
+      "references": [
+        "https://nvd.nist.gov/vuln/detail/CVE-2015-3306"
+      ],
+      "applicability_note": "Requires the mod_copy module to be loaded (it is in many default builds).",
+      "fixed_version": "1.3.5a"
     }
   ]
 }

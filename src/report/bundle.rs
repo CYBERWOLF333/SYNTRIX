@@ -106,7 +106,7 @@ pub(crate) fn load(args: &BundleArgs) -> Result<View> {
     ensure!(
         assessment
             .as_ref()
-            .is_none_or(|r| r.schema_version == 1 && same(&r.scan)),
+            .is_none_or(|r| assess::supported_schema(r.schema_version) && same(&r.scan)),
         "findings belong to a different scan or schema"
     );
     ensure!(
@@ -259,12 +259,13 @@ pub(crate) fn load(args: &BundleArgs) -> Result<View> {
             "Offline assessment",
             &r.assessed_at.to_rfc3339(),
             &format!(
-                "Catalog {}@{} ({} advisories); {} confirmed, {} suspected, {} informational",
+                "Catalog {}@{} ({} advisories); {} confirmed, {} probable, {} potential, {} informational",
                 r.catalog.id,
                 r.catalog.revision,
                 r.catalog.advisory_count,
                 r.coverage.confirmed,
-                r.coverage.suspected,
+                r.coverage.probable,
+                r.coverage.potential,
                 r.coverage.informational
             ),
             "",

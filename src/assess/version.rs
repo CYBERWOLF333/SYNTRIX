@@ -11,6 +11,9 @@ pub enum VersionScheme {
     DottedTriplet,
     /// Exactly `major.minorpN`, as used for OpenSSH portable releases.
     OpensshPortable,
+    /// `major.minor` or `major.minor.patch` for products whose initial
+    /// release omits the patch number (Exim 4.92 precedes 4.92.1).
+    DottedRelease,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
@@ -22,9 +25,17 @@ impl VersionScheme {
             return None;
         }
         let (major, rest) = version.split_once('.')?;
+        if self == Self::DottedRelease {
+            let (minor, patch) = match rest.split_once('.') {
+                Some((minor, patch)) => (minor, component(patch)?),
+                None => (rest, 0),
+            };
+            return Some(Version([component(major)?, component(minor)?, patch]));
+        }
         let (minor, patch) = rest.split_once(match self {
             Self::DottedTriplet => '.',
             Self::OpensshPortable => 'p',
+            Self::DottedRelease => unreachable!(),
         })?;
         let patch = component(patch)?;
         if self == Self::OpensshPortable && patch == 0 {
@@ -35,7 +46,7 @@ impl VersionScheme {
 
     pub(super) fn exact_cpe(self, version: &str, update: &str) -> Option<Version> {
         match self {
-            Self::DottedTriplet if update == "*" => self.parse(version),
+            Self::DottedTriplet | Self::DottedRelease if update == "*" => self.parse(version),
             // The CPE dictionary represents a portable release such as 9.8p1
             // as version=9.8 and update=p1. Do not match the native 9.8 release.
             Self::OpensshPortable if update.starts_with('p') => {
@@ -47,7 +58,7 @@ impl VersionScheme {
 
     pub(super) fn cpe_version(self, version: &str) -> String {
         match self {
-            Self::DottedTriplet => format!("{version}:*"),
+            Self::DottedTriplet | Self::DottedRelease => format!("{version}:*"),
             Self::OpensshPortable => version.replacen('p', ":p", 1),
         }
     }
@@ -143,6 +154,13 @@ mod tests {
         }
         for bad in ["9.8", "9.8p0", "9.8p1 Debian-5", "9.8p1-rc", "9.8.1"] {
             assert!(OpensshPortable.parse(bad).is_none(), "{bad}");
+        }
+        let r = VersionScheme::DottedRelease;
+        assert_eq!(r.parse("4.92"), r.parse("4.92.0"));
+        assert!(r.parse("4.91").unwrap() < r.parse("4.92").unwrap());
+        assert!(r.parse("4.92").unwrap() < r.parse("4.92.1").unwrap());
+        for bad in ["4", "4.92.1.2", "4.92-rc1", "4.092", " 4.92"] {
+            assert!(r.parse(bad).is_none(), "{bad}");
         }
     }
 

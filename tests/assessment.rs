@@ -9,7 +9,9 @@ use std::process::Output;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Duration;
-use syntrix::assess::model::{AssessmentReport, Evidence, FindingStatus, ReleaseSource, Severity};
+use syntrix::assess::model::{
+    AssessmentReport, Build, Evidence, FindingStatus, ReleaseSource, Severity,
+};
 use syntrix::model::{ScanReport, ServiceProtocol};
 use syntrix::scope::Scope;
 use tokio::io::{AsyncBufReadExt, AsyncRead, AsyncWrite, AsyncWriteExt, BufReader};
@@ -208,17 +210,36 @@ async fn evaluates_saved_protocol_evidence_without_new_connections() {
     let report: AssessmentReport = serde_json::from_slice(&output).unwrap();
     assert_eq!(report.scan.report_id, scan.id);
     assert!(report.scan.completed);
-    assert_eq!(report.catalog.id, "syntrix-starter");
+    assert_eq!(report.catalog.id, "syntrix-curated");
     assert_eq!(report.coverage.open_endpoints, 4);
-    assert_eq!(report.coverage.endpoints_with_comparable_release, 3);
-    assert_eq!(report.coverage.suspected, 2);
+    // The Debian package is identified but only as a *potential* match:
+    // vendors backport fixes without changing the upstream version.
+    assert_eq!(report.coverage.endpoints_with_comparable_release, 4);
+    assert_eq!(report.coverage.probable, 2);
+    assert_eq!(report.coverage.potential, 2);
     assert_eq!(report.coverage.confirmed, 1);
+    let inventory = &report.coverage.identified_releases;
+    assert_eq!(
+        inventory.len(),
+        report.coverage.endpoints_with_comparable_release
+    );
+    assert!(inventory.iter().any(|r| r.endpoint.port == fixed.port
+        && r.version == "2.4.66"
+        && r.advisories_matched == 0));
+    assert!(inventory.iter().any(
+        |r| r.endpoint.port == packaged.port && r.build == Build::Distribution("Debian".into())
+    ));
     assert_eq!(report.coverage.informational, 3);
     for finding in &report.findings {
         assert!(!finding.remediation.is_empty());
         match finding.status {
-            FindingStatus::Suspected => {
+            FindingStatus::Probable => {
                 assert_eq!(finding.endpoint.port, affected.port);
+                let why = finding.explanation.as_deref().unwrap();
+                assert!(
+                    why.contains("Apache/2.4.63") && why.contains("version-only"),
+                    "{why}"
+                );
                 assert!(finding.confidence <= 60);
                 assert!(matches!(
                     finding.evidence,
@@ -238,6 +259,18 @@ async fn evaluates_saved_protocol_evidence_without_new_connections() {
                 );
             }
             FindingStatus::Informational => assert_eq!(finding.id, "http.cleartext_response"),
+            FindingStatus::Potential => {
+                assert_eq!(finding.endpoint.port, packaged.port);
+                assert!(finding.confidence <= 40);
+                assert!(
+                    finding
+                        .explanation
+                        .as_deref()
+                        .unwrap()
+                        .contains("backported")
+                );
+                assert!(finding.fixed_version.is_some());
+            }
         }
     }
     assert_eq!(
@@ -281,12 +314,23 @@ async fn loads_a_local_catalog_and_deduplicates_overlapping_release_criteria() {
     assert!(stdout.is_empty());
     let report: AssessmentReport = serde_json::from_slice(&fs::read(&findings).unwrap()).unwrap();
     assert_eq!(report.catalog.id, "localhost-test-only");
-    assert_eq!(report.coverage.endpoints_with_comparable_release, 2);
-    let [finding] = report.findings.as_slice() else {
-        panic!("expected one finding per endpoint/CVE")
+    assert_eq!(report.coverage.endpoints_with_comparable_release, 3);
+    assert_eq!(report.findings.len(), 2, "one finding per endpoint/CVE");
+    let at = |port| {
+        report
+            .findings
+            .iter()
+            .find(|f| f.endpoint.port == port)
+            .unwrap()
     };
+    let (finding, vendor) = (at(same_release.port), at(vendor_build.port));
+    // Same upstream release in a Debian package: matched, but only potential.
+    assert_eq!(vendor.id, "CVE-2099-0001");
+    assert_eq!(vendor.endpoint.port, vendor_build.port);
+    assert_eq!(vendor.status, FindingStatus::Potential);
+    assert!(vendor.confidence < finding.confidence);
     assert_eq!(finding.id, "CVE-2099-0001");
-    assert_eq!(finding.status, FindingStatus::Suspected);
+    assert_eq!(finding.status, FindingStatus::Probable);
     assert_eq!(finding.severity, Severity::High);
     assert_eq!(finding.endpoint.port, same_release.port);
     assert!(

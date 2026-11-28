@@ -18,12 +18,7 @@ fn finding(id: &str, confidence: u8, severity: Severity, status: FindingStatus) 
 #[test]
 fn deduplicates_preserving_sources_and_never_promotes_certainty() {
     let mut input = fixture();
-    let mut high = finding(
-        "CVE-2099-0123",
-        75,
-        Severity::High,
-        FindingStatus::Suspected,
-    );
+    let mut high = finding("CVE-2099-0123", 75, Severity::High, FindingStatus::Probable);
     high.intelligence=Some(serde_json::from_value(json!({"in_cached_kev":true,"citations_truncated":false,"citations":[{
         "source":"nvd","record_id":"CVE-2099-0123","url":"https://nvd.nist.gov/vuln/detail/CVE-2099-0123","status":"active",
         "cvss":{"version":"3.1","vector":"CVSS:3.1/AV:N","base_score":9.2,"authority":"fixture","primary":true}}]})).unwrap());
@@ -32,7 +27,7 @@ fn deduplicates_preserving_sources_and_never_promotes_certainty() {
             "cve-2099-0123",
             60,
             Severity::Critical,
-            FindingStatus::Suspected,
+            FindingStatus::Probable,
         ),
         high,
         finding(
@@ -50,7 +45,7 @@ fn deduplicates_preserving_sources_and_never_promotes_certainty() {
     assert_eq!(first.observations.len(), 2);
     assert_eq!(first.observations[0].confidence, 75);
     assert_eq!(first.observations[0].severity, Severity::High);
-    assert_eq!(first.observations[0].status, FindingStatus::Suspected);
+    assert_eq!(first.observations[0].status, FindingStatus::Probable);
     assert_eq!(first.in_cached_kev, Some(true));
     assert!(first.next_step.starts_with("Verify"));
     assert_eq!(got.items[1].priority, Priority::Informational);
@@ -86,4 +81,30 @@ fn offline_cli_and_invalid_confidence() {
     let report: risk::Report = serde_json::from_slice(&status.stdout).unwrap();
     assert_eq!(report.items[0].in_cached_kev, None);
     assert_eq!(report.scan.report_id, input.scan.report_id);
+}
+
+#[test]
+fn potential_matches_rank_below_probable_and_ask_for_backport_checks() {
+    // The schema-v1 fixture spells the old tier "suspected"; it must still load.
+    let mut input = fixture();
+    assert_eq!(input.coverage.probable, 0);
+    input.schema_version = 2;
+    let mut probable = finding("CVE-2099-0001", 60, Severity::High, FindingStatus::Probable);
+    probable.endpoint.port = 81;
+    let potential = finding(
+        "CVE-2099-0002",
+        60,
+        Severity::High,
+        FindingStatus::Potential,
+    );
+    input.findings = vec![potential, probable];
+    let got = risk::prioritize(input, &Default::default()).unwrap();
+    assert_eq!(got.items[0].id, "CVE-2099-0001");
+    assert!(got.items[0].score > got.items[1].score);
+    assert!(got.items[1].next_step.contains("backported"));
+    let legacy: FindingStatus = serde_json::from_value(json!("suspected")).unwrap();
+    assert_eq!(legacy, FindingStatus::Probable);
+    let mut unsupported = fixture();
+    unsupported.schema_version = 3;
+    assert!(risk::prioritize(unsupported, &Default::default()).is_err());
 }

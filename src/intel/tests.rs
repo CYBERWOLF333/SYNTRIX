@@ -379,7 +379,6 @@ async fn keyed_apis_cache_missing_records_without_fabricating_data() {
 
 #[tokio::test]
 async fn cache_assessment_uses_ranges_and_kev_without_promoting_suspected_findings() {
-    use crate::assess::catalog::{AdvisorySource, OfflineSource};
     use crate::assess::model::{FindingStatus, Severity};
     use crate::model::{
         Certainty, HostResult, HttpFingerprint, PortResult, PortState, ScanReport,
@@ -425,22 +424,27 @@ async fn cache_assessment_uses_ranges_and_kev_without_promoting_suspected_findin
         });
     }
     report.hosts.push(host);
-    let findings = crate::assess::evaluate_with_intelligence(
-        &report,
-        &OfflineSource::Bundled.load().unwrap(),
-        &store,
+    // Isolate cache correlation from the curated bundled catalog.
+    let cache_only = crate::assess::catalog::Catalog::from_json(
+        br#"{"schema_version":1,"id":"empty","revision":"1","advisories":[]}"#,
     )
     .unwrap();
+    let findings = crate::assess::evaluate_with_intelligence(&report, &cache_only, &store).unwrap();
     assert_eq!(findings.coverage.confirmed, 0);
     let matched = findings
         .findings
         .iter()
-        .filter(|f| f.status == FindingStatus::Suspected)
+        .filter(|f| f.status == FindingStatus::Probable)
         .collect::<Vec<_>>();
     assert_eq!(matched.len(), 1);
     assert_eq!(matched[0].id, FIRST);
     assert_eq!(matched[0].endpoint.port, 8000);
     assert_eq!(matched[0].severity, Severity::High);
+    let why = matched[0].explanation.as_deref().unwrap();
+    assert!(
+        why.contains("Cached NVD record") && why.contains("2.4.9"),
+        "{why}"
+    );
     assert_eq!(
         matched[0].intelligence.as_ref().unwrap().in_cached_kev,
         Some(true)
@@ -466,14 +470,9 @@ async fn cache_assessment_uses_ranges_and_kev_without_promoting_suspected_findin
         "{:?}",
         states[0].detail
     );
-    let findings = crate::assess::evaluate_with_intelligence(
-        &report,
-        &OfflineSource::Bundled.load().unwrap(),
-        &store,
-    )
-    .unwrap();
+    let findings = crate::assess::evaluate_with_intelligence(&report, &cache_only, &store).unwrap();
     assert_eq!(
-        findings.coverage.suspected, 0,
+        findings.coverage.probable, 0,
         "the CVE Program rejected this record"
     );
 }

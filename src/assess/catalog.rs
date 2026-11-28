@@ -56,6 +56,12 @@ pub struct AdvisoryDocument {
     pub applicability_note: Option<String>,
     /// Any one of these alternatives may match. Not a Boolean NVD configuration tree.
     pub affected: Vec<AffectedRelease>,
+    /// First upstream release containing the fix, as stated by the vendor advisory.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fixed_version: Option<String>,
+    /// Additional authoritative HTTPS references (vendor advisories, CVE record).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub references: Vec<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -126,7 +132,12 @@ impl Catalog {
                 "{} requires bounded title/remediation text without control characters",
                 advisory.cve
             );
-            if let Some(url) = &advisory.reference {
+            ensure!(
+                advisory.references.len() <= 16,
+                "{} has too many references",
+                advisory.cve
+            );
+            for url in advisory.reference.iter().chain(&advisory.references) {
                 ensure!(
                     url.len() <= 1024
                         && url.strip_prefix("https://").is_some_and(|s| !s.is_empty())
@@ -135,6 +146,14 @@ impl Catalog {
                     advisory.cve
                 );
             }
+            ensure!(
+                advisory
+                    .fixed_version
+                    .as_ref()
+                    .is_none_or(|v| v.len() <= 40 && token(v)),
+                "{} has an invalid fixed_version",
+                advisory.cve
+            );
             ensure!(
                 (1..=64).contains(&advisory.affected.len()),
                 "{} must have 1–64 affected releases/ranges",
@@ -262,13 +281,39 @@ mod tests {
                 .map(|(e, _)| e.cve.as_str())
                 .collect::<Vec<_>>()
         };
-        assert_eq!(lookup("apache:http_server", "2.4.17"), ["CVE-2025-53020"]);
+        assert!(lookup("apache:http_server", "2.4.17").contains(&"CVE-2025-53020"));
+        assert!(!lookup("apache:http_server", "2.4.17").contains(&"CVE-2025-55753"));
         assert_eq!(
             lookup("apache:http_server", "2.4.63"),
             ["CVE-2025-55753", "CVE-2025-53020"]
         );
         assert_eq!(lookup("apache:http_server", "2.4.64"), ["CVE-2025-55753"]);
         assert!(lookup("apache:http_server", "2.4.66").is_empty());
+        let mut v49 = lookup("apache:http_server", "2.4.49");
+        v49.sort_unstable();
+        assert!(v49.contains(&"CVE-2021-41773") && v49.contains(&"CVE-2021-42013"));
+        assert!(!lookup("apache:http_server", "2.4.51").contains(&"CVE-2021-42013"));
+        let ssh = |v| {
+            c.matches(
+                "openbsd:openssh",
+                VersionScheme::OpensshPortable,
+                VersionScheme::OpensshPortable.parse(v).unwrap(),
+            )
+            .map(|(e, _)| e.cve.as_str())
+            .collect::<Vec<_>>()
+        };
+        assert!(ssh("9.6p1").contains(&"CVE-2024-6387"));
+        assert!(!ssh("9.8p1").contains(&"CVE-2024-6387"));
+        assert!(!ssh("8.4p1").contains(&"CVE-2024-6387"));
+        assert!(ssh("4.3p2").contains(&"CVE-2024-6387"));
+        let exim = c
+            .matches(
+                "exim:exim",
+                VersionScheme::DottedRelease,
+                VersionScheme::DottedRelease.parse("4.91").unwrap(),
+            )
+            .count();
+        assert_eq!(exim, 1);
         assert!(lookup("another:apache_http_server", "2.4.63").is_empty());
     }
 
@@ -308,6 +353,23 @@ mod tests {
         let mut document = doc();
         document.advisories[1].cve = document.advisories[0].cve.clone();
         assert!(Catalog::compile(document).is_err());
+        let mut document = doc();
+        document.advisories[0].references = vec!["http://insecure.example/".into()];
+        assert!(
+            Catalog::compile(document).is_err(),
+            "references must be HTTPS"
+        );
+        let mut document = doc();
+        document.advisories[0].fixed_version = Some("2.4.66; rm".into());
+        assert!(
+            Catalog::compile(document).is_err(),
+            "fixed_version is a token"
+        );
+        assert!(doc().advisories.iter().all(|a| {
+            a.references
+                .iter()
+                .all(|r| r.starts_with("https://nvd.nist.gov/"))
+        }));
         assert!(!valid_cve("CVE-2025-00"));
         assert!(!valid_cve("CVE-2025-0000"));
         assert!(!valid_cve("CVE-2025-1234-garbage"));

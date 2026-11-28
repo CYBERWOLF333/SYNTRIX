@@ -532,7 +532,7 @@ fn compare_packages(
                         r.id
                     );
                     report.observed(&check,&source,json!({"installed":p.version,"fixed":fixed,"package":p.name,"advisory":r.url}));
-                    report.findings.push(Finding{check,title:"Installed package revision is below the recorded Ubuntu fix".into(),status:FindingStatus::Suspected,severity:r.severity.unwrap_or(Severity::Unknown),remediation:"Verify package origin, Ubuntu release and vendor update channel before applying the supported update.".into(),advisory:Some(r.id.clone())});
+                    report.findings.push(Finding{check,title:"Installed package revision is below the recorded Ubuntu fix".into(),status:FindingStatus::Probable,severity:r.severity.unwrap_or(Severity::Unknown),remediation:"Verify package origin, Ubuntu release and vendor update channel before applying the supported update.".into(),advisory:Some(r.id.clone())});
                 }
             }
         }
