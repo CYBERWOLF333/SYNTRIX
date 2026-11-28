@@ -154,14 +154,15 @@ pub(crate) async fn udp_probe_with_retries(
     ctx: &ProbeCtx,
     addr: SocketAddr,
     identify_dns: bool,
-) -> PortResult {
+) -> Option<PortResult> {
     let host = addr.ip();
     let payload = if identify_dns {
         dns::QUERY.to_vec()
     } else {
         payload_for(addr.port())
     };
-    let mut attempts: u8 = 0;
+    let mut attempts: u16 = 0;
+    let mut timeouts: u16 = 0;
     let mut local_errors = 0u32;
     let mk = |state,
               reason: &str,
@@ -180,10 +181,14 @@ pub(crate) async fn udp_probe_with_retries(
         service: None,
     };
     loop {
-        attempts = attempts.saturating_add(1);
-        ctx.probes.fetch_add(1, Ordering::Relaxed);
+        attempts += 1;
         let timeout = ctx.timeouts.timeout_for(host);
-        match probe(addr, &payload, timeout).await {
+        let outcome = tokio::select! {
+            biased;
+            _=ctx.cancel.cancelled()=>return None,
+            result=async{ctx.probes.fetch_add(1,Ordering::Relaxed);probe(addr,&payload,timeout).await}=>result,
+        };
+        match outcome {
             UdpOutcome::Response { data, rtt } => {
                 ctx.timeouts.observe(host, rtt);
                 ctx.limiter.on_success();
@@ -198,57 +203,64 @@ pub(crate) async fn udp_probe_with_retries(
                 if identify_dns {
                     result.service = dns::identify(&data).map(Box::new);
                 }
-                return result;
+                return Some(result);
             }
             UdpOutcome::Refused { rtt } => {
                 ctx.timeouts.observe(host, rtt);
-                return mk(
+                return Some(mk(
                     PortState::Closed,
                     "port-unreachable",
                     Certainty::Confirmed,
                     Some(rtt),
                     attempts,
                     None,
-                );
+                ));
             }
             UdpOutcome::Unreachable { reason } => {
-                return mk(
+                return Some(mk(
                     PortState::Filtered,
                     reason,
                     Certainty::Inferred,
                     None,
                     attempts,
                     None,
-                );
+                ));
             }
             UdpOutcome::Timeout => {
-                if attempts > ctx.udp_retries {
-                    return mk(
+                timeouts += 1;
+                if timeouts > u16::from(ctx.udp_retries) {
+                    return Some(mk(
                         PortState::OpenFiltered,
                         "no-response",
                         Certainty::Uncertain,
                         None,
                         attempts,
                         None,
-                    );
+                    ));
                 }
-                ctx.rate.wait().await;
+                if !ctx.retry(Duration::ZERO).await {
+                    return None;
+                }
             }
             UdpOutcome::LocalError(e) => {
                 local_errors += 1;
-                attempts = attempts.saturating_sub(1);
                 ctx.limiter.on_local_error();
                 if local_errors >= 8 {
-                    return mk(
+                    return Some(mk(
                         PortState::OpenFiltered,
                         &format!("local-error: {e}"),
                         Certainty::Uncertain,
                         None,
                         attempts,
                         None,
-                    );
+                    ));
                 }
-                tokio::time::sleep(Duration::from_millis(25 * local_errors as u64)).await;
+                if !ctx
+                    .retry(Duration::from_millis(25 * u64::from(local_errors)))
+                    .await
+                {
+                    return None;
+                }
             }
         }
     }

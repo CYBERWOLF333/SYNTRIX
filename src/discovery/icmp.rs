@@ -36,6 +36,24 @@ pub enum EchoResult {
 
 /// Send up to `attempts` echo requests; return on the first matching reply.
 pub async fn echo(ip: IpAddr, timeout: Duration, attempts: u8) -> io::Result<EchoResult> {
+    echo_inner(ip, timeout, attempts, None).await
+}
+
+pub(super) async fn echo_paced(
+    ip: IpAddr,
+    timeout: Duration,
+    attempts: u8,
+    engine: &crate::scan::ScanEngine,
+) -> io::Result<EchoResult> {
+    echo_inner(ip, timeout, attempts, Some(engine)).await
+}
+
+async fn echo_inner(
+    ip: IpAddr,
+    timeout: Duration,
+    attempts: u8,
+    engine: Option<&crate::scan::ScanEngine>,
+) -> io::Result<EchoResult> {
     let raw = open(ip.is_ipv6())?;
     raw.set_nonblocking(true)?;
     raw.connect(&SocketAddr::new(ip, 0).into())?;
@@ -48,10 +66,18 @@ pub async fn echo(ip: IpAddr, timeout: Duration, attempts: u8) -> io::Result<Ech
     };
     let mut buf = [0u8; 1500];
     for seq in 1..=attempts.max(1) as u16 {
-        let mut pkt = Vec::with_capacity(8 + PAYLOAD.len());
-        pkt.extend_from_slice(&[req_type, 0, 0, 0, 0, 0]); // type, code, checksum, id (kernel-filled)
-        pkt.extend_from_slice(&seq.to_be_bytes());
-        pkt.extend_from_slice(PAYLOAD);
+        let mut pkt = [0; 8 + PAYLOAD.len()];
+        pkt[0] = req_type; // checksum and identifier are filled by the kernel
+        pkt[6..8].copy_from_slice(&seq.to_be_bytes());
+        pkt[8..].copy_from_slice(PAYLOAD);
+        if let Some(engine) = engine {
+            if !engine.paced().await {
+                return Ok(EchoResult::NoReply);
+            }
+            engine
+                .probes_sent
+                .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        }
         let start = Instant::now();
         match sock.send(&pkt).await {
             Ok(_) => {}

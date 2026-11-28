@@ -63,6 +63,7 @@ pub struct Scope {
     pub reference: Option<String>,
     pub source: String,
     pub limits: Limits,
+    expires: Option<NaiveDate>,
     allow_nets: Vec<IpNet>,
     allow_hosts: Vec<String>,
     exclude_nets: Vec<IpNet>,
@@ -96,8 +97,10 @@ impl Scope {
             reference: None,
             source: "built-in (no scope file; loopback targets only)".into(),
             limits: Limits::default(),
+            expires: None,
             allow_nets: vec!["127.0.0.0/8".parse().unwrap(), "::1/128".parse().unwrap()],
-            allow_hosts: vec!["localhost".into()],
+            // A name resolving to a non-loopback address cannot expand the default scope.
+            allow_hosts: vec![],
             exclude_nets: vec![],
             exclude_hosts: vec![],
         }
@@ -120,9 +123,10 @@ impl Scope {
     }
 
     pub fn from_file(path: &Path) -> Result<Self> {
-        let text = std::fs::read_to_string(path)
+        let bytes = crate::document::read_local_file(path, 1024 * 1024)
             .with_context(|| format!("reading scope file {}", path.display()))?;
-        let file: ScopeFile = toml::from_str(&text)
+        let text = std::str::from_utf8(&bytes).context("scope file must be UTF-8")?;
+        let file: ScopeFile = toml::from_str(text)
             .with_context(|| format!("parsing scope file {}", path.display()))?;
         Self::compile(
             file,
@@ -158,6 +162,7 @@ impl Scope {
             reference: file.engagement.reference,
             source,
             limits: file.limits,
+            expires: file.engagement.expires,
             allow_nets,
             allow_hosts,
             exclude_nets,
@@ -174,6 +179,11 @@ impl Scope {
         }
     }
 
+    pub(crate) fn current(&self) -> bool {
+        self.expires
+            .is_none_or(|day| chrono::Local::now().date_naive() <= day)
+    }
+
     /// Check one address, optionally reached via user-supplied hostnames.
     pub fn check(&self, ip: IpAddr, hostnames: &[String]) -> Result<Authorization, ScopeViolation> {
         let label = if hostnames.is_empty() {
@@ -181,14 +191,22 @@ impl Scope {
         } else {
             format!("{} ({ip})", hostnames.join(", "))
         };
-        if self.exclude_nets.iter().any(|n| n.contains(&ip))
+        let canonical = ip.to_canonical();
+        if self
+            .exclude_nets
+            .iter()
+            .any(|n| n.contains(&ip) || n.contains(&canonical))
             || hostnames
                 .iter()
                 .any(|h| self.exclude_hosts.iter().any(|r| host_matches(r, h)))
         {
             return Err(ScopeViolation::Excluded(label));
         }
-        if self.allow_nets.iter().any(|n| n.contains(&ip)) {
+        if self
+            .allow_nets
+            .iter()
+            .any(|n| n.contains(&ip) || n.contains(&canonical))
+        {
             return Ok(Authorization::ByAddress);
         }
         if let Some(h) = hostnames

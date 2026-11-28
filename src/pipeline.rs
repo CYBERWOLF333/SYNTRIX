@@ -12,6 +12,7 @@ use crate::model::{
 use crate::net::targets::Target;
 use crate::progress::Monitor;
 use crate::scan::{ResultSink, ScanEngine};
+use crate::scope::Authorization;
 use chrono::Utc;
 use indicatif::{ProgressBar, ProgressDrawTarget, ProgressStyle};
 use serde_json::json;
@@ -53,12 +54,65 @@ pub(crate) async fn run_observed(
         ctx.scope.summary(),
         opts.target_specs.clone(),
     );
-    let mut hosts: BTreeMap<IpAddr, HostResult> = opts
-        .targets
-        .iter()
-        .map(|t| (t.ip, HostResult::new(t.ip, t.hostnames.clone())))
-        .collect();
+    let mut hosts = BTreeMap::new();
+    let mut resolved = BTreeMap::new();
+    let mut rejected = 0;
+    for t in &opts.targets {
+        if !ctx.scope.current() || cancel.is_cancelled() {
+            break;
+        }
+        let allowed = match ctx.scope.check(t.ip, &t.hostnames) {
+            Ok(Authorization::ByAddress) => true,
+            Ok(Authorization::ByHostname(name)) => {
+                // Public library callers can construct Target directly. A
+                // claimed hostname must not authorize an unrelated address.
+                if !resolved.contains_key(&name) {
+                    let addresses = tokio::select! {biased; _=cancel.cancelled()=>break, r=crate::net::dns::resolve(&name)=>r.unwrap_or_default()};
+                    resolved.insert(name.clone(), addresses);
+                }
+                resolved.get(&name).is_some_and(|ips| {
+                    ips.iter()
+                        .any(|ip| ip.to_canonical() == t.ip.to_canonical())
+                })
+            }
+            Err(_) => false,
+        };
+        if allowed {
+            hosts.insert(t.ip, HostResult::new(t.ip, t.hostnames.clone()));
+        } else {
+            rejected += 1;
+            ctx.audit.event(
+                "target_rejected",
+                json!({"ip":t.ip,"reason":"pipeline scope or hostname binding check"}),
+            );
+        }
+    }
     let all_ips: Vec<IpAddr> = hosts.keys().copied().collect();
+    if all_ips.is_empty() || cancel.is_cancelled() || !ctx.scope.current() {
+        report.record(CheckRecord::new(
+            "scope",
+            "authorization",
+            CheckStatus::Failed,
+            "no verified authorized targets, expired scope, or cancelled",
+        ));
+        report.finished_at = Some(Utc::now());
+        report.stats.duration_secs = started.elapsed().as_secs_f64();
+        ctx.audit.event(
+            "scan_finish",
+            json!({"report_id":report.id,"completed":false,"probes":0}),
+        );
+        return report;
+    }
+    let tuning = opts.tuning.clone().apply_overrides(
+        None,
+        None,
+        None,
+        None,
+        ctx.scope.limits.max_rate,
+        ctx.scope.limits.max_concurrency,
+    );
+    let engine = ScanEngine::new(tuning, cancel.clone());
+    let mut tasks_failed = false;
 
     ctx.audit.event(
         "scan_start",
@@ -66,8 +120,8 @@ pub(crate) async fn run_observed(
             "report_id": report.id, "hosts": all_ips.len(), "tcp_ports": opts.tcp_ports.len(),
             "udp_ports": opts.udp_ports.len(), "discovery": opts.discovery,
             "fingerprint": opts.fingerprint.is_some(),
-            "profile": opts.profile.name(), "rate_per_sec": opts.tuning.rate_per_sec,
-            "max_concurrency": opts.tuning.max_concurrency,
+            "profile": opts.profile.name(), "rate_per_sec": engine.tuning.rate_per_sec,
+            "max_concurrency": engine.tuning.max_concurrency,
         }),
     );
     report.record(CheckRecord::new(
@@ -75,13 +129,11 @@ pub(crate) async fn run_observed(
         "authorization",
         CheckStatus::Performed,
         format!(
-            "{} target address(es) authorized under '{}'",
+            "{} target address(es) authorized under '{}'; {rejected} excluded by pipeline validation",
             all_ips.len(),
             ctx.scope.engagement
         ),
     ));
-
-    let engine = ScanEngine::new(opts.tuning.clone(), cancel.clone());
 
     // ---- 1. Host discovery -------------------------------------------------
     let scan_ips: Vec<IpAddr> = if opts.discovery {
@@ -161,28 +213,29 @@ pub(crate) async fn run_observed(
             m.phase("TCP scan", total);
         }
         let pb = progress_bar(total, opts.quiet, "tcp");
-        let results = engine
-            .tcp_scan(
+        let batch = engine
+            .tcp_each(
                 &scan_ips,
                 &opts.tcp_ports,
                 live_sink(&pb, "tcp", monitor.clone()),
+                |ip, r| merge_one(&mut hosts, ip, r, opts.show_closed),
             )
             .await;
         pb.finish_and_clear();
-        let n = results.len();
-        merge_results(&mut hosts, results, opts.show_closed);
+        let n = batch.completed;
+        tasks_failed |= batch.failed > 0;
         report.record(CheckRecord::new(
             "port-scan",
             "tcp-connect",
-            if cancel.is_cancelled() {
+            if cancel.is_cancelled() || batch.failed>0 {
                 CheckStatus::Failed
             } else {
                 CheckStatus::Performed
             },
             format!(
-                "{n}/{total} probes completed; {} port(s) per host on {} host(s)",
+                "{n}/{total} endpoints completed; {} port(s) per host on {} host(s); {} task failures",
                 opts.tcp_ports.len(),
-                scan_ips.len()
+                scan_ips.len(),batch.failed
             ),
         ));
     }
@@ -208,22 +261,23 @@ pub(crate) async fn run_observed(
             m.phase("UDP scan", total);
         }
         let pb = progress_bar(total, opts.quiet, "udp");
-        let results = engine
-            .udp_scan_with_detection(
+        let batch = engine
+            .udp_each(
                 &scan_ips,
                 &opts.udp_ports,
                 live_sink(&pb, "udp", monitor.clone()),
                 opts.fingerprint.as_ref(),
+                |ip, r| merge_one(&mut hosts, ip, r, opts.show_closed),
             )
             .await;
         pb.finish_and_clear();
-        let n = results.len();
-        merge_results(&mut hosts, results, opts.show_closed);
+        let n = batch.completed;
+        tasks_failed |= batch.failed > 0;
         report.record(CheckRecord::new(
             "port-scan",
             "udp",
-            if cancel.is_cancelled() { CheckStatus::Failed } else { CheckStatus::Performed },
-            format!("{n}/{total} probes completed; protocol payloads for known services; silence reported as open|filtered"),
+            if cancel.is_cancelled() || batch.failed>0 { CheckStatus::Failed } else { CheckStatus::Performed },
+            format!("{n}/{total} endpoints completed; silence reported as open|filtered; {} task failures",batch.failed),
         ));
     }
 
@@ -296,7 +350,7 @@ pub(crate) async fn run_observed(
             .filter(|h| h.status != HostStatus::NoResponse)
             .map(|h| h.ip)
             .collect();
-        let names = discovery::reverse_dns(&lookup, Duration::from_secs(3)).await;
+        let names = tokio::select! {biased; _=cancel.cancelled()=>Default::default(), values=discovery::reverse_dns(&lookup,Duration::from_secs(3))=>values};
         let n = names.len();
         for (ip, name) in names {
             if let Some(h) = hosts.get_mut(&ip) {
@@ -306,8 +360,15 @@ pub(crate) async fn run_observed(
         report.record(CheckRecord::new(
             "discovery",
             "reverse-dns",
-            CheckStatus::Performed,
-            format!("{} lookup(s), {n} PTR name(s) found", lookup.len()),
+            if cancel.is_cancelled() {
+                CheckStatus::Failed
+            } else {
+                CheckStatus::Performed
+            },
+            format!(
+                "{} candidate lookup(s); {n} PTR name(s) retained",
+                lookup.len()
+            ),
         ));
     } else {
         report.record(CheckRecord::new(
@@ -318,8 +379,11 @@ pub(crate) async fn run_observed(
         ));
     }
 
+    for h in hosts.values_mut() {
+        h.ports.sort_unstable_by_key(|p| (p.transport, p.port));
+    }
     report.hosts = hosts.into_values().collect();
-    report.completed = !cancel.is_cancelled();
+    report.completed = !cancel.is_cancelled() && !tasks_failed;
     report.finished_at = Some(Utc::now());
     report.stats.probes_sent = engine
         .probes_sent
@@ -351,21 +415,17 @@ fn live_sink(pb: &ProgressBar, proto: &'static str, monitor: Option<Arc<Monitor>
     })
 }
 
-fn merge_results(
+fn merge_one(
     hosts: &mut BTreeMap<IpAddr, HostResult>,
-    results: Vec<(IpAddr, PortResult)>,
+    ip: IpAddr,
+    result: PortResult,
     show_closed: bool,
 ) {
-    for (ip, r) in results {
-        if let Some(h) = hosts.get_mut(&ip) {
-            h.port_counts.add(r.state);
-            if r.state == PortState::Open || show_closed {
-                h.ports.push(r);
-            }
+    if let Some(h) = hosts.get_mut(&ip) {
+        h.port_counts.add(result.state);
+        if result.state == PortState::Open || show_closed {
+            h.ports.push(result);
         }
-    }
-    for h in hosts.values_mut() {
-        h.ports.sort_by_key(|p| (p.transport, p.port));
     }
 }
 

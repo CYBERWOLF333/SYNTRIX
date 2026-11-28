@@ -33,6 +33,12 @@ pub struct ScanEngine {
 
 impl ScanEngine {
     pub fn new(mut tuning: Tuning, cancel: CancellationToken) -> Self {
+        tuning.min_timeout = tuning.min_timeout.max(Duration::from_millis(1));
+        tuning.max_timeout = tuning.max_timeout.max(tuning.min_timeout);
+        tuning.initial_timeout = tuning
+            .initial_timeout
+            .clamp(tuning.min_timeout, tuning.max_timeout);
+        tuning.max_concurrency = tuning.max_concurrency.max(1);
         let fd_cap = raise_nofile_limit().saturating_sub(128).max(16) as usize;
         if tuning.max_concurrency > fd_cap {
             tracing::warn!("capping concurrency at {fd_cap} (open-file limit)");
@@ -64,7 +70,20 @@ impl ScanEngine {
         ports: &[u16],
         sink: ResultSink,
     ) -> Vec<(IpAddr, PortResult)> {
-        self.fan_out(hosts, ports, sink, |ctx, addr| async move {
+        let mut results = Vec::new();
+        self.tcp_each(hosts, ports, sink, |ip, r| results.push((ip, r)))
+            .await;
+        results
+    }
+
+    pub(crate) async fn tcp_each(
+        &self,
+        hosts: &[IpAddr],
+        ports: &[u16],
+        sink: ResultSink,
+        collect: impl FnMut(IpAddr, PortResult),
+    ) -> Batch {
+        self.fan_out(hosts, ports, sink, collect, |ctx, addr| async move {
             tcp_probe_with_retries(&ctx, addr).await
         })
         .await
@@ -77,17 +96,21 @@ impl ScanEngine {
         ports: &[u16],
         sink: ResultSink,
     ) -> Vec<(IpAddr, PortResult)> {
-        self.udp_scan_with_detection(hosts, ports, sink, None).await
+        let mut results = Vec::new();
+        self.udp_each(hosts, ports, sink, None, |ip, r| results.push((ip, r)))
+            .await;
+        results
     }
 
-    pub(crate) async fn udp_scan_with_detection(
+    pub(crate) async fn udp_each(
         &self,
         hosts: &[IpAddr],
         ports: &[u16],
         sink: ResultSink,
         fingerprint: Option<&FingerprintOptions>,
-    ) -> Vec<(IpAddr, PortResult)> {
-        self.fan_out(hosts, ports, sink, |ctx, addr| {
+        collect: impl FnMut(IpAddr, PortResult),
+    ) -> Batch {
+        self.fan_out(hosts, ports, sink, collect, |ctx, addr| {
             let identify_dns = fingerprint.is_some_and(|options| options.udp_dns(addr.port()));
             async move { udp::udp_probe_with_retries(&ctx, addr, identify_dns).await }
         })
@@ -103,62 +126,90 @@ impl ScanEngine {
             retries: self.tuning.retries,
             udp_retries: self.tuning.udp_retries,
             graceful: self.tuning.graceful_close,
+            cancel: self.cancel.clone(),
         }
     }
 
-    /// Bounded, rate-limited, cancellable fan-out over (host, port) pairs.
-    /// Ports are iterated in the outer loop so load is spread across hosts.
+    pub(crate) async fn paced(&self) -> bool {
+        pace(&self.cancel, &self.rate).await
+    }
+
+    /// Bounded, rate-limited fan-out. The pipeline folds results as they finish;
+    /// only the backwards-compatible collecting APIs retain closed results.
     async fn fan_out<F, Fut>(
         &self,
         hosts: &[IpAddr],
         ports: &[u16],
         sink: ResultSink,
+        mut record: impl FnMut(IpAddr, PortResult),
         probe: F,
-    ) -> Vec<(IpAddr, PortResult)>
+    ) -> Batch
     where
         F: Fn(ProbeCtx, SocketAddr) -> Fut,
-        Fut: std::future::Future<Output = PortResult> + Send + 'static,
+        Fut: std::future::Future<Output = Option<PortResult>> + Send + 'static,
     {
-        let mut results = Vec::with_capacity(hosts.len() * ports.len().min(1024));
-        let mut set: JoinSet<(IpAddr, PortResult)> = JoinSet::new();
-
+        let mut batch = Batch::default();
+        let mut set = JoinSet::<Option<(IpAddr, PortResult)>>::new();
         'outer: for &port in ports {
             for &host in hosts {
                 let permit = tokio::select! {
+                    biased;
                     _ = self.cancel.cancelled() => break 'outer,
                     p = self.limiter.acquire() => p,
                 };
-                tokio::select! {
-                    _ = self.cancel.cancelled() => break 'outer,
-                    _ = self.rate.wait() => {}
+                if !self.paced().await {
+                    break 'outer;
                 }
                 let fut = probe(self.probe_ctx(), SocketAddr::new(host, port));
                 let sink = sink.clone();
                 set.spawn(async move {
                     let _permit = permit;
-                    let r = fut.await;
+                    let r = fut.await?;
                     sink(host, &r);
-                    (host, r)
+                    Some((host, r))
                 });
                 while let Some(done) = set.try_join_next() {
-                    collect(done, &mut results);
+                    batch.collect(done, &mut record);
                 }
             }
         }
         while let Some(done) = set.join_next().await {
-            collect(done, &mut results);
+            batch.collect(done, &mut record);
         }
-        results
+        batch
     }
 }
 
-fn collect(
-    done: Result<(IpAddr, PortResult), tokio::task::JoinError>,
-    out: &mut Vec<(IpAddr, PortResult)>,
-) {
-    match done {
-        Ok(r) => out.push(r),
-        Err(e) => tracing::error!("probe task failed: {e}"),
+#[derive(Default)]
+pub(crate) struct Batch {
+    pub completed: usize,
+    pub failed: usize,
+}
+impl Batch {
+    fn collect(
+        &mut self,
+        done: Result<Option<(IpAddr, PortResult)>, tokio::task::JoinError>,
+        record: &mut impl FnMut(IpAddr, PortResult),
+    ) {
+        match done {
+            Ok(Some((ip, r))) => {
+                self.completed += 1;
+                record(ip, r);
+            }
+            Ok(None) => {}
+            Err(e) => {
+                self.failed += 1;
+                tracing::error!("probe task failed: {e}");
+            }
+        }
+    }
+}
+
+async fn pace(cancel: &CancellationToken, rate: &RateLimiter) -> bool {
+    tokio::select! {
+        biased;
+        _=cancel.cancelled()=>false,
+        _=rate.wait()=>!cancel.is_cancelled(),
     }
 }
 
@@ -172,29 +223,45 @@ pub(crate) struct ProbeCtx {
     pub(crate) retries: u8,
     pub(crate) udp_retries: u8,
     pub(crate) graceful: bool,
+    pub(crate) cancel: CancellationToken,
 }
 
-async fn tcp_probe_with_retries(ctx: &ProbeCtx, addr: SocketAddr) -> PortResult {
+impl ProbeCtx {
+    pub(crate) async fn retry(&self, delay: Duration) -> bool {
+        if !delay.is_zero() {
+            tokio::select! {biased; _=self.cancel.cancelled()=>return false, _=tokio::time::sleep(delay)=>{}}
+        }
+        pace(&self.cancel, &self.rate).await
+    }
+}
+
+async fn tcp_probe_with_retries(ctx: &ProbeCtx, addr: SocketAddr) -> Option<PortResult> {
     let host = addr.ip();
-    let mut attempts: u8 = 0;
-    let mut timeouts_seen: u8 = 0;
+    let mut attempts: u16 = 0;
+    let mut timeouts_seen: u16 = 0;
     let mut local_errors: u32 = 0;
     loop {
-        attempts = attempts.saturating_add(1);
-        ctx.probes.fetch_add(1, Ordering::Relaxed);
+        attempts += 1;
         let timeout = ctx.timeouts.timeout_for(host);
-        let mk = |state, reason: &str, certainty, rtt: Option<Duration>| PortResult {
-            port: addr.port(),
-            transport: Transport::Tcp,
-            state,
-            reason: reason.to_string(),
-            certainty,
-            rtt_ms: rtt.map(|d| d.as_secs_f64() * 1000.0),
-            attempts,
-            response_preview: None,
-            service: None,
+        let mk = |state, reason: &str, certainty, rtt: Option<Duration>| {
+            Some(PortResult {
+                port: addr.port(),
+                transport: Transport::Tcp,
+                state,
+                reason: reason.to_string(),
+                certainty,
+                rtt_ms: rtt.map(|d| d.as_secs_f64() * 1000.0),
+                attempts,
+                response_preview: None,
+                service: None,
+            })
         };
-        match tcp::probe(addr, timeout, ctx.graceful).await {
+        let outcome = tokio::select! {
+            biased;
+            _=ctx.cancel.cancelled()=>return None,
+            result=async {ctx.probes.fetch_add(1,Ordering::Relaxed);tcp::probe(addr,timeout,ctx.graceful).await}=>result,
+        };
+        match outcome {
             ProbeOutcome::Open { rtt } => {
                 ctx.timeouts.observe(host, rtt);
                 ctx.limiter.on_success();
@@ -224,7 +291,7 @@ async fn tcp_probe_with_retries(ctx: &ProbeCtx, addr: SocketAddr) -> PortResult 
                 if ctx.timeouts.has_responded(host) {
                     ctx.limiter.on_drop();
                 }
-                if timeouts_seen > ctx.retries {
+                if timeouts_seen > u16::from(ctx.retries) {
                     return mk(
                         PortState::Filtered,
                         "no-response",
@@ -232,7 +299,9 @@ async fn tcp_probe_with_retries(ctx: &ProbeCtx, addr: SocketAddr) -> PortResult 
                         None,
                     );
                 }
-                ctx.rate.wait().await;
+                if !ctx.retry(Duration::ZERO).await {
+                    return None;
+                }
             }
             ProbeOutcome::LocalError(e) => {
                 local_errors += 1;
@@ -247,8 +316,12 @@ async fn tcp_probe_with_retries(ctx: &ProbeCtx, addr: SocketAddr) -> PortResult 
                     );
                 }
                 tracing::debug!("{addr}: local error ({e}), backing off");
-                tokio::time::sleep(Duration::from_millis(25 * local_errors as u64)).await;
-                attempts = attempts.saturating_sub(1);
+                if !ctx
+                    .retry(Duration::from_millis(25 * u64::from(local_errors)))
+                    .await
+                {
+                    return None;
+                }
             }
         }
     }

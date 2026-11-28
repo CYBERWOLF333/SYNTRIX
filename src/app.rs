@@ -31,6 +31,11 @@ pub struct Context {
 }
 
 pub async fn run(cli: Cli) -> Result<ExitCode> {
+    // `version` needs no scope, audit log or network.
+    if matches!(cli.command, Command::Version) {
+        println!("syntrix {}", env!("CARGO_PKG_VERSION"));
+        return Ok(ExitCode::SUCCESS);
+    }
     // `scope init` must work before any scope exists.
     if let Command::Scope(ScopeCommand::Init { path, force }) = &cli.command {
         if path.exists() && !force {
@@ -128,10 +133,24 @@ pub async fn run(cli: Cli) -> Result<ExitCode> {
         );
         return Ok(ExitCode::SUCCESS);
     }
-    let command_line = std::env::args().collect::<Vec<_>>().join(" ");
+    let command_line = report::bundle::Redactor::new().text(
+        &std::env::args_os()
+            .map(|v| v.to_string_lossy().into_owned())
+            .collect::<Vec<_>>()
+            .join(" "),
+        8192,
+    );
     if let Command::Assess(args) = &cli.command {
         return assess_saved(args, &audit_path, &command_line);
     }
+    let scope_path = cli
+        .scope
+        .as_deref()
+        .unwrap_or_else(|| Path::new(crate::paths::DEFAULT_SCOPE_FILE));
+    ensure!(
+        !same_file(&audit_path, scope_path),
+        "audit log must not point to the scope file"
+    );
     let scope = Scope::load(cli.scope.as_deref())?;
     let audit = AuditLog::open(&audit_path)?;
     audit.event(
@@ -146,6 +165,7 @@ pub async fn run(cli: Cli) -> Result<ExitCode> {
 
     match cli.command {
         Command::Scope(ScopeCommand::Init { .. }) => unreachable!("handled above"),
+        Command::Version => unreachable!("handled above"),
         Command::Scope(ScopeCommand::Show) => {
             print!("{}", ctx.scope.describe());
             Ok(ExitCode::SUCCESS)
@@ -242,7 +262,7 @@ fn same_file(a: &Path, b: &Path) -> bool {
 }
 
 async fn scan(ctx: &Context, args: ScanArgs) -> Result<ExitCode> {
-    report::validate_output_paths(&args.common.outputs)?;
+    validate_scan_outputs(ctx, &args.common.outputs)?;
     let port_spec = args.ports.clone().unwrap_or_else(|| match args.profile {
         Profile::Safe => "top100".into(),
         _ => "common".into(),
@@ -297,7 +317,7 @@ async fn scan(ctx: &Context, args: ScanArgs) -> Result<ExitCode> {
 }
 
 async fn discover(ctx: &Context, args: DiscoverArgs) -> Result<ExitCode> {
-    report::validate_output_paths(&args.common.outputs)?;
+    validate_scan_outputs(ctx, &args.common.outputs)?;
     let mut tuning = args.profile.tuning().apply_overrides(
         None,
         None,
@@ -335,6 +355,17 @@ async fn discover(ctx: &Context, args: DiscoverArgs) -> Result<ExitCode> {
         quiet: args.common.quiet,
     };
     execute(ctx, opts, &args.common, false).await
+}
+
+fn validate_scan_outputs(ctx: &Context, paths: &[std::path::PathBuf]) -> Result<()> {
+    report::validate_output_paths(paths)?;
+    for path in paths {
+        ensure!(
+            !same_file(path, ctx.audit.path()) && !same_file(path, Path::new(&ctx.scope.source)),
+            "scan output must not point to the scope file or audit log"
+        );
+    }
+    Ok(())
 }
 
 fn require_targets(ctx: &Context, targets: &[Target], rejected: usize) -> Result<()> {
@@ -381,14 +412,14 @@ async fn execute(
         let job = crate::pipeline::run_observed(ctx, opts, cancel.clone(), Some(monitor.clone()));
         crate::dashboard::live(job, &monitor, &cancel).await
     } else {
-        Ok(run_scan(ctx, opts, cancel).await)
+        Ok(run_scan(ctx, opts, cancel.clone()).await)
     };
     signal_task.abort();
     let rep = result?;
 
     report::write_outputs(&rep, &common.outputs)?;
     if common.json {
-        println!("{}", report::to_json(&rep)?);
+        document::output_json(None, &rep)?;
     } else {
         print!("{}", report::terminal::render(&rep));
     }
@@ -399,8 +430,10 @@ async fn execute(
     }
     Ok(if rep.completed {
         ExitCode::SUCCESS
-    } else {
+    } else if cancel.is_cancelled() {
         ExitCode::from(130)
+    } else {
+        ExitCode::from(2)
     })
 }
 

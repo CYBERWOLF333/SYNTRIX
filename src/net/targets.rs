@@ -164,6 +164,11 @@ pub async fn expand_targets(
                 bail!("target '{part}' produced no usable addresses for family {family:?}");
             }
             for ip in addrs {
+                if map.len() >= max_hosts && !map.contains_key(&ip) {
+                    bail!(
+                        "resolved targets exceed {max_hosts} distinct addresses; narrow the scope or raise --max-hosts"
+                    );
+                }
                 let t = map.entry(ip).or_insert_with(|| Target {
                     ip,
                     hostnames: vec![],

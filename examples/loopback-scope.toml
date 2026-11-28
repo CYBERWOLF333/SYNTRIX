@@ -1,0 +1,12 @@
+# Example for a local lab only. Supply the real authorization details before use.
+[engagement]
+name = "Loopback lab"
+authorized_by = "Replace with the lab owner's name"
+reference = "LAB-001"
+
+[targets]
+allow = ["127.0.0.1/32", "::1/128"]
+
+[limits]
+max_rate = 25
+max_concurrency = 4

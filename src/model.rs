@@ -80,8 +80,8 @@ pub struct PortResult {
     /// Round-trip time of the deciding probe, if measured.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub rtt_ms: Option<f64>,
-    /// Number of probes sent before a decision was made.
-    pub attempts: u8,
+    /// Number of attempts dispatched before a decision, including local failures.
+    pub attempts: u16,
     /// Raw response bytes captured during the scan (UDP), hex/escaped.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub response_preview: Option<String>,

@@ -478,6 +478,43 @@ async fn cache_assessment_uses_ranges_and_kev_without_promoting_suspected_findin
     );
 }
 
+#[tokio::test]
+async fn read_snapshot_is_stable_across_refresh_and_uncommitted_writes_roll_back() {
+    let (dir, mut writer) = new_store();
+    let path = dir.path().join("intel.sqlite3");
+    let p = plan(vec![Source::Kev]);
+    let mut fetch = Mock::with([kev_catalog(&[FIRST], "2026-11-22T00:00:00Z")]);
+    assert_eq!(
+        refresh(&mut writer, &mut fetch, &p, now()).await.unwrap()[0].outcome,
+        Outcome::Updated
+    );
+    let reader = Store::open_read_only(&path).unwrap();
+    reader
+        .snapshot(|| {
+            assert_eq!(reader.known_exploited(FIRST)?, Some(true));
+            let next =
+                super::adapters::kev::parse(&kev_catalog(&[SECOND], "2026-11-23T00:00:00Z").body)?;
+            writer.save_batch(Source::Kev, next, now(), true, None)?;
+            assert_eq!(reader.known_exploited(FIRST)?, Some(true));
+            assert_eq!(reader.known_exploited(SECOND)?, Some(false));
+            Ok(())
+        })
+        .unwrap();
+    assert_eq!(reader.known_exploited(SECOND).unwrap(), Some(true));
+    let mut separate = rusqlite::Connection::open(&path).unwrap();
+    {
+        let tx = separate.transaction().unwrap();
+        tx.execute("DELETE FROM records WHERE source='kev'", [])
+            .unwrap();
+        // A failed/interrupted transaction was not committed.
+    }
+    drop(separate);
+    drop(reader);
+    drop(writer);
+    let reopened = Store::open_read_only(&path).unwrap();
+    assert_eq!(reopened.known_exploited(SECOND).unwrap(), Some(true));
+}
+
 #[test]
 fn schema_identity_never_overwrites_unrelated_sqlite_files() {
     let dir = tempfile::tempdir().unwrap();

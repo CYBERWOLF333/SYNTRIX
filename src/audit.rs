@@ -27,11 +27,22 @@ impl AuditLog {
             std::fs::create_dir_all(parent)
                 .with_context(|| format!("creating audit log directory {}", parent.display()))?;
         }
-        let file = OpenOptions::new()
-            .create(true)
-            .append(true)
+        let mut options = OpenOptions::new();
+        options.create(true).append(true);
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::OpenOptionsExt;
+            options
+                .mode(0o600)
+                .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK);
+        }
+        let file = options
             .open(path)
             .with_context(|| format!("opening audit log {}", path.display()))?;
+        anyhow::ensure!(
+            file.metadata()?.is_file(),
+            "audit log must be a regular file"
+        );
         let user = std::env::var("USER")
             .or_else(|_| std::env::var("LOGNAME"))
             .unwrap_or_else(|_| "unknown".into());

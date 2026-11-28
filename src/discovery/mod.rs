@@ -67,22 +67,16 @@ pub async fn discover(engine: &ScanEngine, hosts: &[IpAddr]) -> DiscoveryOutcome
         ));
     }
     if !icmp_targets.is_empty() {
-        let results: Vec<(IpAddr, std::io::Result<icmp::EchoResult>)> =
-            stream::iter(icmp_targets.clone())
-                .map(|ip| async move {
-                    if engine.cancel.is_cancelled() {
-                        return (ip, Ok(icmp::EchoResult::NoReply));
-                    }
-                    engine.rate.wait().await;
-                    engine.probes_sent.fetch_add(2, Ordering::Relaxed);
-                    (ip, icmp::echo(ip, timeout, 2).await)
-                })
-                .buffer_unordered(conc)
-                .collect()
-                .await;
+        let mut results = stream::iter(icmp_targets.iter().copied())
+            .map(|ip| async move { (ip, icmp::echo_paced(ip, timeout, 2, engine).await) })
+            .buffer_unordered(conc);
         let mut replies = 0;
         let mut errors = 0;
-        for (ip, r) in results {
+        let mut finished = 0;
+        loop {
+            let next = tokio::select! {biased;_ = engine.cancel.cancelled()=>break, item=results.next()=>item};
+            let Some((ip, r)) = next else { break };
+            finished += 1;
             match r {
                 Ok(icmp::EchoResult::Reply(rtt)) => {
                     replies += 1;
@@ -105,9 +99,13 @@ pub async fn discover(engine: &ScanEngine, hosts: &[IpAddr]) -> DiscoveryOutcome
         out.checks.push(CheckRecord::new(
             "discovery",
             "icmp-echo",
-            CheckStatus::Performed,
+            if engine.cancel.is_cancelled() {
+                CheckStatus::Failed
+            } else {
+                CheckStatus::Performed
+            },
             format!(
-                "{} host(s) probed, {replies} replied, {errors} local error(s)",
+                "{finished}/{} hosts completed; {replies} replied, {errors} local error(s)",
                 icmp_targets.len()
             ),
         ));
@@ -130,29 +128,30 @@ pub async fn discover(engine: &ScanEngine, hosts: &[IpAddr]) -> DiscoveryOutcome
             "scan cancelled",
         ));
     } else {
-        let pairs: Vec<(IpAddr, u16)> = pending
+        let pairs = TCP_PING_PORTS
             .iter()
-            .flat_map(|ip| TCP_PING_PORTS.iter().map(move |p| (*ip, *p)))
-            .collect();
+            .flat_map(|&port| pending.iter().map(move |&ip| (ip, port)));
         let graceful = engine.tuning.graceful_close;
-        let results: Vec<(IpAddr, u16, ProbeOutcome)> = stream::iter(pairs)
+        let mut results = stream::iter(pairs)
             .map(|(ip, port)| async move {
-                if engine.cancel.is_cancelled() {
-                    return (ip, port, ProbeOutcome::Timeout);
+                if !engine.paced().await {
+                    return None;
                 }
-                engine.rate.wait().await;
                 engine.probes_sent.fetch_add(1, Ordering::Relaxed);
-                (
+                Some((
                     ip,
                     port,
                     tcp::probe(SocketAddr::new(ip, port), timeout, graceful).await,
-                )
+                ))
             })
-            .buffer_unordered(conc)
-            .collect()
-            .await;
+            .buffer_unordered(conc);
         let mut found = 0;
-        for (ip, port, r) in results {
+        let mut finished = 0;
+        loop {
+            let row = tokio::select! {biased;_=engine.cancel.cancelled()=>break,item=results.next()=>item};
+            let Some(row) = row else { break };
+            let Some((ip, port, r)) = row else { continue };
+            finished += 1;
             let (detail, rtt) = match r {
                 ProbeOutcome::Open { rtt } => (format!("tcp/{port} accepted connection"), rtt),
                 ProbeOutcome::Closed { rtt } => (format!("tcp/{port} answered with RST"), rtt),
@@ -171,11 +170,14 @@ pub async fn discover(engine: &ScanEngine, hosts: &[IpAddr]) -> DiscoveryOutcome
         out.checks.push(CheckRecord::new(
             "discovery",
             "tcp-ping",
-            CheckStatus::Performed,
+            if engine.cancel.is_cancelled() {
+                CheckStatus::Failed
+            } else {
+                CheckStatus::Performed
+            },
             format!(
-                "{} host(s) probed on ports {:?}; {found} answered",
-                pending.len(),
-                TCP_PING_PORTS
+                "{finished} TCP checks completed across {} candidate hosts; {found} answered",
+                pending.len()
             ),
         ));
     }
