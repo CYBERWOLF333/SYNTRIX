@@ -1,6 +1,6 @@
 //! Catppuccin Mocha palette and chrome styles for the SYNTRIX dashboard.
 
-use ratatui::style::{Color, Style, Stylize};
+use ratatui::style::{Color, Style};
 
 pub const BASE: Color = Color::Rgb(30, 30, 46); // #1e1e2e
 pub const MANTLE: Color = Color::Rgb(24, 24, 37); // #181825

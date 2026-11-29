@@ -163,7 +163,10 @@ pub fn catalog() -> Vec<Action> {
             id: "audit",
             title: "Local posture audit",
             fields: vec![
-                Field::text("scope-file", "scope-file", "syntrix-scope.toml", true),
+                Field {
+                    value: "syntrix-scope.toml".to_string(),
+                    ..Field::text("scope-file", "scope-file", "syntrix-scope.toml", true)
+                },
                 Field::text("authorize", "authorize", "ENGAGEMENT-REF", true),
                 Field::text("output", "output", "local-audit.json", false),
             ],

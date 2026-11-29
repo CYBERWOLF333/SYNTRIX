@@ -28,7 +28,7 @@ use ratatui::{
         terminal::{self, EnterAlternateScreen, LeaveAlternateScreen},
     },
     layout::{Constraint, Layout, Rect},
-    style::{Color, Style, Stylize},
+    style::{Color, Style},
     text::{Line, Span},
     widgets::{Block, BorderType, Clear, Gauge, List, ListItem, Paragraph, Wrap},
 };
@@ -139,7 +139,7 @@ fn draw_live(frame: &mut Frame<'_>, state: &Snapshot, stopping: bool) {
         Paragraph::new(vec![
             Line::from(vec![
                 Span::styled("SYNTRIX  •  ", Style::default().fg(theme::BLUE).bold()),
-                Span::styled(state.phase.clone(), Style::default().fg(theme::TEAL)),
+                Span::styled(state.phase, Style::default().fg(theme::TEAL)),
             ]),
             Line::styled(
                 format!(
@@ -1526,8 +1526,8 @@ mod tests {
         terminal.draw(|f| state.draw(f)).unwrap();
         let buf = terminal.backend().buffer();
         // Rounded corner and Catppuccin base background.
-        assert_eq!(buf.get(0, 0).symbol(), "╭");
-        assert_eq!(buf.get(0, 0).bg, Color::Rgb(30, 30, 46));
+        assert_eq!(buf[(0, 0)].symbol(), "╭");
+        assert_eq!(buf[(0, 0)].bg, Color::Rgb(30, 30, 46));
         let text: String = buf.content().iter().map(|c| c.symbol()).collect();
         assert!(text.contains("Overview"), "{text}");
         assert!(text.contains("NORMAL"), "{text}");
