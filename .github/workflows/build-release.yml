@@ -1,0 +1,86 @@
+name: build-release
+
+on:
+  push:
+    branches:
+      - arena/1d767948-syntrix
+    paths-ignore:
+      - 'dist/**'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-22.04
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install Rust stable
+        run: |
+          if ! command -v rustup >/dev/null 2>&1; then
+            curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain stable
+            echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+          else
+            rustup toolchain install stable --profile minimal --no-self-update
+            rustup default stable
+          fi
+          rustc --version
+          cargo --version
+
+      - name: Build (release)
+        run: cargo build --release
+
+      - name: Smoke test
+        run: ./target/release/syntrix --version
+
+      - name: Pack binary
+        run: |
+          mkdir -p dist
+          gzip -9 -n -c target/release/syntrix > dist/syntrix-linux-x64.gz
+          ls -la dist
+
+      - name: Commit binary back to branch
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -f dist/
+          if git diff --cached --quiet; then
+            echo "Binary unchanged; nothing to commit."
+            exit 0
+          fi
+          git commit -m "chore: linux-x64 release binary [skip ci]"
+          git push
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: syntrix-linux-x64
+          path: dist/syntrix-linux-x64.gz
+          if-no-files-found: error
+
+      - name: Run tests
+        run: |
+          cargo test --release > dist/test-log.txt 2>&1 || status=$?
+          tail -c 12000 dist/test-log.txt
+          if [ "${status:-0}" -ne 0 ]; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add -f dist/test-log.txt
+            git commit -m "chore: test failure log [skip ci]"
+            git push
+            exit 1
+          fi
+
+      - name: Publish rolling release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release delete latest --yes --cleanup-tag 2>/dev/null || true
+          gh release create latest dist/syntrix-linux-x64.gz \
+            --target "$GITHUB_SHA" \
+            --title "Latest build" \
+            --notes "Rolling binary built from this branch (commit $GITHUB_SHA). Updated on every green CI run." \
+            --latest
