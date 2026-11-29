@@ -73,3 +73,14 @@ jobs:
             git push
             exit 1
           fi
+
+      - name: Publish rolling release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release delete latest --yes --cleanup-tag 2>/dev/null || true
+          gh release create latest dist/syntrix-linux-x64.gz \
+            --target "$GITHUB_SHA" \
+            --title "Latest build" \
+            --notes "Rolling binary built from this branch (commit $GITHUB_SHA). Updated on every green CI run." \
+            --latest
