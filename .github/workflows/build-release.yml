@@ -62,4 +62,14 @@ jobs:
           if-no-files-found: error
 
       - name: Run tests
-        run: cargo test --release
+        run: |
+          cargo test --release > dist/test-log.txt 2>&1 || status=$?
+          tail -c 12000 dist/test-log.txt
+          if [ "${status:-0}" -ne 0 ]; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add -f dist/test-log.txt
+            git commit -m "chore: test failure log [skip ci]"
+            git push
+            exit 1
+          fi

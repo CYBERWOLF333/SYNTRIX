@@ -391,10 +391,8 @@ impl<'a> State<'a> {
         let widths: Vec<usize> = items.iter().map(|(_, n)| n.chars().count() + 3).collect();
         let total: usize = widths.iter().sum();
         let budget = width as usize;
-        let (lo, hi);
-        if total <= budget {
-            lo = 0;
-            hi = TABS;
+        let (lo, hi) = if total <= budget {
+            (0, TABS)
         } else {
             let mut start = self.tab;
             let mut end = self.tab + 1;
@@ -409,9 +407,8 @@ impl<'a> State<'a> {
             {
                 end += 1;
             }
-            lo = start;
-            hi = end;
-        }
+            (start, end)
+        };
         let mut spans = Vec::new();
         if lo > 0 {
             spans.push(Span::styled("‹", Style::default().fg(theme::SURFACE1)));
