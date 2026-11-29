@@ -88,7 +88,7 @@ pub async fn run(cli: Cli) -> Result<ExitCode> {
     if let Command::Dashboard(args) = &cli.command {
         let _audit = offline_log(&audit_path, args.bundle.inputs(), "dashboard-saved")?;
         let data = report::bundle::load(&args.bundle)?;
-        crate::dashboard::browse(args, &data)?;
+        crate::dashboard::browse(args, cli.scope.as_deref(), data)?;
         return Ok(ExitCode::SUCCESS);
     }
     if let Command::Audit(args) = &cli.command {

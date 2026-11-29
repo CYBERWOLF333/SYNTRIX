@@ -267,8 +267,8 @@ pub struct DashboardArgs {
     /// Inspect saved scans from this directory in the History panel.
     #[arg(long)]
     pub history_dir: Option<PathBuf>,
-    /// Enable the e key to create a new HTML report here.
-    #[arg(long, value_name = "NEW.html")]
+    /// Prefill the dashboard export dialog with this path; format follows the extension.
+    #[arg(long, value_name = "PATH")]
     pub export: Option<PathBuf>,
 }
 

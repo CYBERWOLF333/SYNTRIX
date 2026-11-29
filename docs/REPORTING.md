@@ -15,11 +15,22 @@ syntrix dashboard scan.json --findings findings.json --risk priorities.json \
 `--quiet`). It shows discovery, stage progress and recent open endpoints. Press
 `q` / Ctrl-C to cancel and keep completed evidence. A separate `dashboard`
 command displays saved reports, with details, recorded CVE citations and KEV
-status under Findings and the score distribution under Priorities. Use
-Tab / arrow keys to navigate, Page Up/Down to scroll details, `e` to export
-when `--export` is supplied, and `q` to quit. Both dashboard modes require an
-interactive terminal. History inspects at most 128 directory entries and only
-scan JSON files of at most 1 MiB; it does not initiate scans.
+status under Findings and the score distribution under Priorities. The browse
+view has ten panels — the eight report sections plus History and Run. Press
+`1`–`9` and `0` (or Tab / arrow keys) to switch panels, `j`/`k` to move the
+selection, and Page Up/Down to scroll details. The Run panel launches any
+SYNTRIX command (`scan`, `discover`, `assess`, `risk`, `enumerate`, `report`,
+`intel`, `scope`, `audit`) with editable fields: `i` edits the selected field,
+Space cycles choice values, `o` focuses the streamed output, and `Enter` runs
+the command — the dashboard's `--scope` file is forwarded to every command
+except `audit`, which takes its own `--scope` value. In History, `Enter` opens
+the selected saved scan. `e` opens the export dialog, where you set the
+destination path; the format follows the extension (`.json`, `.md`, `.csv`,
+`.html`) and parent directories are created. `r` reloads the bundle from disk,
+`?` shows key bindings, and `q` quits (stopping any running command). Both
+dashboard modes require an interactive terminal. History inspects at most 128
+directory entries and only scan JSON files of at most 1 MiB; it does not
+initiate scans.
 
 `enumerate` is offline: it decodes retained protocol observations (HTTP status,
 TLS handshake, SSH identification, database handshakes, DNS response codes,
@@ -31,7 +42,9 @@ that is not a claim that the capability is absent.
 four formats. Inventory is derived if not supplied; a supplied inventory must
 match the scan evidence. Findings and risk attachments must belong to the same
 scan and assessment. `--local-audit` optionally attaches a separately scoped
-local audit. Export files are created without overwriting an existing file.
+local audit. Export files are created without overwriting an existing file; in
+the dashboard export dialog a collision keeps the dialog open with the error so
+you can choose a new path.
 
 Exports keep structured observations, timestamps, attribution and remediation
 without copying input command lines, raw response bytes, cookie headers or
